@@ -105,7 +105,7 @@
   // The game truncates to three significant digits (1.399m shows as "1.39m"; 41.04m as "41m").
   function shownRange(v) {
     if (!(v > 0)) return null;
-    const step = Math.pow(10, Math.floor(Math.log10(v) + 1e-9) - 2);
+    const step = Math.max(1, Math.pow(10, Math.floor(Math.log10(v) + 1e-9) - 2)); // values under 1000 are shown as whole numbers
     return [v, v + step];
   }
   // Level from the shown Damage/Health of a known species.
@@ -119,7 +119,7 @@
     const a = span(d, ref.d1, mastery.d || 0), b = span(h, ref.h1, mastery.h || 0);
     const lo = Math.max(a[0], b[0]) - 1e-6, hi = Math.min(a[1], b[1]) + 1e-6;
     const candidates = [];
-    for (let l = Math.max(1, Math.ceil(lo)); l <= Math.min(150, Math.floor(hi)); l++) candidates.push(l);
+    for (let l = Math.max(1, Math.ceil(lo)); l <= Math.min(G.MAX_LEVEL, Math.floor(hi)); l++) candidates.push(l);
     if (!candidates.length) return null;
     return { level: candidates[0], candidates, range: [lo, hi] };
   }
@@ -173,7 +173,8 @@
     const kind = companionKind(cand);
     const slots = kind === 'mount' ? [MOUNT_SLOT] : PET_SLOTS;
     const base = anchor(eq, o), cur = evaluate(eq, o, base);
-    const out = { kind, candidate: cand, options: [], reasons: [], verdict: 'USIKKER', profile: (PROFILES[o.profile] || PROFILES.balanced).label };
+    const out = { kind, candidate: cand, options: [], reasons: [], verdict: 'USIKKER', profile: (PROFILES[o.profile] || PROFILES.balanced).label, merges: [] };
+    if (!kind) { out.reasons.push('Ukjent om kortet er pet eller mount.'); return out; }
     if (slots.some(i => eq[i] && cand.id && eq[i].id === cand.id)) { out.verdict = 'I BRUK'; return out; }
     for (const slot of slots) {
       const inc = eq[slot];
@@ -182,9 +183,8 @@
       if (!inc) potential = now;
       else if (cand.level >= 1 && inc.level >= 1) {
         cmpLevel = opts.targetLevel || Math.max(cand.level, inc.level);
-        const a = Object.assign(eq.slice(), { [slot]: atLevel(inc, cmpLevel) });
-        const b = Object.assign(eq.slice(), { [slot]: atLevel(cand, cmpLevel) });
-        potential = delta(evaluate(a, o, base), evaluate(b, o, base));
+        const ia = atLevel(inc, cmpLevel), cb = atLevel(cand, cmpLevel);
+        if (ia && cb) potential = delta(evaluate(Object.assign(eq.slice(), { [slot]: ia }), o, base), evaluate(Object.assign(eq.slice(), { [slot]: cb }), o, base));
       }
       out.options.push({ slot, incumbent: inc, now, potential, cmpLevel });
     }
@@ -196,6 +196,9 @@
     if (!known.length) {
       out.verdict = 'USIKKER';
       out.reasons.push('Level mangler for nytt eller aktivt kort. Legg inn level for å sammenligne likt.');
+    } else if (known.length < out.options.length && best.potential.total <= 1e-6) {
+      out.verdict = 'USIKKER';
+      out.reasons.push('Et aktivt kort mangler level, så det kan ikke sammenlignes likt. Legg inn level under Inventar.');
     } else if (best.potential.total > 1e-6) {
       out.verdict = 'BYTT';
       out.replace = best.incumbent;

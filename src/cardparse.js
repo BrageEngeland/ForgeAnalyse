@@ -77,12 +77,16 @@
     if (out.name && out.kind !== 'gear') {
       const pets = Object.keys(G.PETS), mounts = Object.keys(G.MOUNTS);
       const p = closest(out.name, pets), m = closest(out.name, mounts);
-      const fitP = p && (!out.rarity || G.PETS[p.value].rarity === out.rarity) ? p.score : 0;
-      const fitM = m && (!out.rarity || G.MOUNTS[m.value].rarity === out.rarity) ? m.score : 0;
+      let fitP = p && (!out.rarity || G.PETS[p.value].rarity === out.rarity) ? p.score : 0;
+      let fitM = m && (!out.rarity || G.MOUNTS[m.value].rarity === out.rarity) ? m.score : 0;
+      // A clearly read name wins over a misread rarity tag.
+      if (p && p.score >= 0.9 && (!m || p.score > m.score)) { fitP = p.score; fitM = 0; }
+      else if (m && m.score >= 0.9 && (!p || m.score > p.score)) { fitM = m.score; fitP = 0; }
       if (fitP || fitM) {
         const isPet = fitP >= fitM, hit = isPet ? p : m;
         out.kind = isPet ? 'pet' : 'mount'; out.name = hit.value; out.species = hit.value; out.conf.name = hit.score;
-        if (!out.rarity) { out.rarity = (isPet ? G.PETS : G.MOUNTS)[hit.value].rarity; out.conf.rarity = 0.7; }
+        const cr = (isPet ? G.PETS : G.MOUNTS)[hit.value].rarity; // the catalog decides the rarity
+        if (out.rarity !== cr) { if (out.rarity) out.issues.push('Rarity lest som ' + out.rarity + ', men ' + hit.value + ' er ' + cr); out.rarity = cr; out.conf.rarity = 0.8; }
       }
     }
     if (!out.kind) out.kind = out.d > 0 && out.h > 0 ? 'pet' : out.d > 0 || out.h > 0 ? 'gear' : null;

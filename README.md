@@ -67,7 +67,7 @@ Etter endringer: `python3 build.py`, og commit den oppdaterte ForgeAnalyse.html 
 Tester:
 
 ```bash
-node --test tests/*.test.js                     # 35 enhetstester (motor, inventar, parser)
+node --test tests/*.test.js                     # 46 enhetstester (motor, inventar, parser)
 python3 tests/e2e_cards.py ~/forge-fixtures     # ende-til-ende i Chrome med ekte skjermbilder
 ```
 

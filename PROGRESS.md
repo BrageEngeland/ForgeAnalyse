@@ -20,7 +20,7 @@ P0 er implementert og testet. P1 er delvis ferdig: pet/mount-avlesning og Live e
 | UI | 4 faner, valg av fane før avlesning | Live (autodeteksjon), Inventar, Egg, Tech Tree. Avansert er foldet inn |
 | Minivindu | Råd + hint | + DPS-, Health- og samlet endring |
 | Automatisering | Ingen | `tools/forge_clicker.py` (Equip/Sell, tørrkjøring som standard) |
-| Tester | Ingen | 35 enhetstester + E2E i Chrome |
+| Tester | Ingen | 46 enhetstester + E2E i Chrome |
 
 ## Fullført
 
@@ -44,6 +44,16 @@ P0 er implementert og testet. P1 er delvis ferdig: pet/mount-avlesning og Live e
 5. Mount-sammenslåing/XP: ingen pålitelige data, så det gis ikke slå-sammen-råd for mounts.
 6. Egne faner for Dashboard/History/Settings/Debug er slått sammen (Avansert, Inventar-logg, Debug i bunnen). Det var et bevisst valg etter at brukeren ba om en enklere side.
 
+## Uavhengig gjennomgang (QA-agent)
+
+13 bekreftede feil ble funnet og rettet, med regresjonstester. De viktigste:
+- autoAct kunne klikke etter at kortet byttet seg i pausen. Nå sammenlignes de samme utsnittene, og det finnes en vakt mot dobbeltkjøring.
+- Våpen-Sell, under 0,5 % forskjell og klikk som ikke landet stopper nå automatikken.
+- USIKKER i stedet for SELG når et aktivt kort mangler level, eller når typen er ukjent.
+- Slå sammen i BYTT-retningen oppdaterte ikke inventaret. Duplikate ID-er etter retting av level er fjernet.
+- Et kort med nytt level gjenkjennes som det samme kortet (art og substats), i stedet for å bli registrert på nytt.
+- Hele tall under 1000 gir nå level. Lest rarity kan ikke overstyre et tydelig lest navn.
+
 ## Kjente begrensninger og bugs
 
 - Klikk i bakgrunnen mot iOS-apper på Mac er ikke verifisert.
@@ -60,7 +70,7 @@ P0 er implementert og testet. P1 er delvis ferdig: pet/mount-avlesning og Live e
 
 ## Teststatus
 
-- Enhetstester: `node --test tests/*.test.js` → 35/35 (motor 21, inventar/parser 14). Mock-data er merket i testene; tallene er fra ekte kort.
+- Enhetstester: `node --test tests/*.test.js` → 46/46 (motor 25, inventar/parser 21), inkludert regresjoner fra uavhengig gjennomgang. Mock-data er merket i testene; tallene er fra ekte kort.
 - Integrasjon/E2E: `python3 tests/e2e_cards.py <fixtures>` → 5/5 i headless Chrome med ekte skjermbilder (Genie Lv 44 → SELG, Tiger og Droid → I BRUK, inventar, eksempelkort).
 - Ikke verifisert ende-til-ende: live skjermdeling på brukerens Mac etter oppdatering, automatisk klikk.
 

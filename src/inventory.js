@@ -23,7 +23,7 @@
     a.kind = a.kind || kind || a.role || 'gear';
     if (a.kind !== 'gear') a.role = a.kind; // legacy field used by older code paths
     a.name = String(a.name || '').slice(0, 60);
-    a.level = a.level >= 1 ? Math.min(150, Math.round(a.level)) : null;
+    a.level = a.level >= 1 ? Math.min(100, Math.round(a.level)) : null;
     a.rarity = a.rarity || null;
     a.d = Math.max(0, +a.d || 0); a.h = Math.max(0, +a.h || 0);
     const st = {};
@@ -79,7 +79,7 @@
   }
 
   // ---- Changes: all go through here so they are logged and can be undone ----
-  function snapshot(data) { return clone({ gear: data.gear, pool: data.pool, opt: data.opt }); }
+  function snapshot(data) { return clone({ gear: data.gear, pool: data.pool, opt: data.opt, seen: data.seen }); }
   function commit(data, undo, type, text, extra) {
     undo.push(snapshot(data));
     if (undo.length > UNDO_MAX) undo.shift();
@@ -92,7 +92,7 @@
   function undoLast(data, undo) {
     const s = undo.pop();
     if (!s) return false;
-    data.gear = s.gear; data.pool = s.pool; data.opt = s.opt;
+    data.gear = s.gear; data.pool = s.pool; data.opt = s.opt; data.seen = s.seen || {};
     data.log.unshift({ ts: new Date().toISOString(), type: 'undo', text: 'Angret siste endring' });
     return true;
   }
@@ -101,9 +101,11 @@
   // gear that leaves is sold in the game, so it is dropped.
   function confirmSwap(data, undo, slot, item, opts = {}) {
     const old = data.gear[slot], neo = normalizeItem({ ...item, hypothetical: undefined }, kindForSlot(slot));
+    if (old && old.id === neo.id) return old; // already equipped there
     commit(data, undo, 'swap', SLOT_NAMES[slot] + ': ' + (old?.name || 'tom') + ' → ' + (neo.name || 'nytt kort'), { slot, from: old?.id, to: neo.id })(() => {
       const j = data.pool.findIndex(a => a.id === neo.id);
       if (j >= 0) data.pool.splice(j, 1);
+      data.gear.forEach((a, i) => { if (a && a.id === neo.id && i !== slot) data.gear[i] = null; }); // moved from another slot
       if (old && slot >= 8 && opts.keepOld !== false) data.pool.push(old);
       data.gear[slot] = neo;
       if (opts.totals) Object.assign(data.opt, opts.totals);
@@ -134,7 +136,7 @@
     const t = find(data, targetId), f = find(data, fodderId);
     if (!t || !f || f.where !== 'pool') return false;
     commit(data, undo, 'merge', 'Slo ' + (f.item.name || 'kort') + ' Lv ' + f.item.level + ' inn i ' + (t.item.name || 'kort') + ' → Lv ' + result.level, { targetId, fodderId })(() => {
-      const next = { ...t.item, level: result.level, d: result.d, h: result.h };
+      const v = result.item || result, next = { ...t.item, level: result.level, d: v.d, h: v.h, estimated: true };
       (t.where === 'gear' ? data.gear : data.pool)[t.index] = next;
       data.pool.splice(data.pool.findIndex(a => a.id === fodderId), 1);
     });
@@ -148,6 +150,15 @@
     const sig = signature(item);
     return all(data).find(a => signature(a) === sig) || (item.name ? null : all(data).find(a => statSignature(a) === statSignature(item))) || null;
   }
+  // Same physical card after a level-up: same kind and species/name and identical substats.
+  function sameIdentity(a, b) {
+    if (!a || !b || a.kind !== b.kind || a.kind === 'gear') return false;
+    const na = String(a.species || a.name || '').toLowerCase(), nb = String(b.species || b.name || '').toLowerCase();
+    if (!na || na !== nb) return false;
+    const sa = Object.entries(a.stats || {}).filter(([, v]) => v > 0).map(([k, v]) => [k, round(v)]).sort(), sb = Object.entries(b.stats || {}).filter(([, v]) => v > 0).map(([k, v]) => [k, round(v)]).sort();
+    return sa.length > 0 && JSON.stringify(sa) === JSON.stringify(sb);
+  }
+  function findIdentity(data, item) { return all(data).filter(a => sameIdentity(a, item)); }
   function markSeen(data, item, itemId) {
     data.seen[observationKey(item)] = { ts: Date.now(), id: itemId || null };
     const keys = Object.keys(data.seen);
@@ -163,11 +174,12 @@
     let x;
     try { x = JSON.parse(text); } catch { throw new Error('Filen er ikke gyldig JSON.'); }
     if (!x || x.app !== 'ForgeAnalyse' || !Array.isArray(x.gear) || x.gear.length !== 12 || !Array.isArray(x.pool)) throw new Error('Filen er ikke en ForgeAnalyse-eksport.');
+    if (x.pool.some(a => !a || typeof a !== 'object') || x.gear.slice(0, 8).some(a => !a || typeof a !== 'object')) throw new Error('Eksporten har tomme eller ødelagte kort.');
     if (!(x.opt && x.opt.dmg > 0 && x.opt.hp > 0)) throw new Error('Eksporten mangler totaler for Damage og Health.');
     return ensure({ gear: x.gear, pool: x.pool, opt: x.opt, log: x.log || [] });
   }
 
-  const Inventory = { SCHEMA, SLOT_NAMES, uid, kindForSlot, normalizeItem, signature, statSignature, ensure, all, find, duplicates, problems, snapshot, undoLast, confirmSwap, addOwned, removeOwned, updateItem, confirmMerge, recognise, markSeen, wasSeen, observationKey, exportJSON, importJSON };
+  const Inventory = { SCHEMA, SLOT_NAMES, uid, kindForSlot, normalizeItem, signature, statSignature, ensure, all, find, duplicates, problems, snapshot, undoLast, confirmSwap, addOwned, removeOwned, updateItem, confirmMerge, recognise, sameIdentity, findIdentity, markSeen, wasSeen, observationKey, exportJSON, importJSON };
   root.Inventory = Inventory;
   if (typeof module !== 'undefined' && module.exports) module.exports = Inventory;
 })(typeof window !== 'undefined' ? window : globalThis);

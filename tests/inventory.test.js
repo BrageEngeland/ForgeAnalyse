@@ -117,3 +117,47 @@ test('sameCard requires identical numbers (duplicate frames / double reads)', ()
   assert.ok(CP.sameCard(a, b));
   assert.ok(!CP.sameCard(a, CP.parseCard('1.39m Damage\n34.1m Health\n+24.9% Attack Speed')));
 });
+
+// ---- Regressions from the independent review ----
+test('REVIEW: re-confirming the equipped item does not duplicate it', () => {
+  const d = sample(), undo = [], it = d.gear[9];
+  Inv.confirmSwap(d, undo, 9, it);
+  assert.equal(Inv.all(d).filter(a => a.id === it.id).length, 1);
+});
+
+test('REVIEW: moving a pet between slots leaves it in one slot only', () => {
+  const d = sample(), undo = [], it = d.gear[9];
+  Inv.confirmSwap(d, undo, 11, it);
+  assert.equal(d.gear.filter(a => a && a.id === it.id).length, 1);
+});
+
+test('REVIEW: confirmMerge accepts the engine merge result', () => {
+  const d = sample(), undo = [];
+  Inv.confirmMerge(d, undo, d.gear[9].id, d.pool[0].id, { level: 44, item: { d: 1.4e6, h: 34.2e6 } });
+  assert.equal(d.gear[9].d, 1.4e6); assert.equal(d.gear[9].estimated, true);
+});
+
+test('REVIEW: undo restores the seen register', () => {
+  const d = sample(), undo = [], card = { kind: 'pet', name: 'Bear', level: 2, d: 300, h: 7000, stats: { h: 2 } };
+  const a = Inv.addOwned(d, undo, card); Inv.markSeen(d, a, a.id);
+  Inv.undoLast(d, undo);
+  assert.ok(!Inv.wasSeen(d, card));
+});
+
+test('REVIEW: import with broken entries gives a friendly error', () => {
+  const d = sample(), x = JSON.parse(Inv.exportJSON(d)); x.pool.push(null);
+  assert.throws(() => Inv.importJSON(JSON.stringify(x)), /ødelagte/);
+});
+
+test('REVIEW: same card after a level-up is recognised by identity', () => {
+  const d = sample(), g = d.gear[9];
+  const up = { kind: 'pet', name: 'Genie', species: 'Genie', level: 10, d: 999e3, h: 24e6, stats: { cd: 32.2 } };
+  g.species = 'Genie';
+  assert.equal(Inv.recognise(d, up), null);
+  assert.deepEqual(Inv.findIdentity(d, up).map(a => a.id), [g.id]);
+});
+
+test('REVIEW: a clearly read name beats a misread rarity tag', () => {
+  const c = CP.parseCard('[Mythic] Hover Bot\n6.4m Damage\n51.2m Health\n+5% Damage\n+3% Health');
+  assert.equal(c.kind, 'pet'); assert.equal(c.rarity, 'Heroic');
+});

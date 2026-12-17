@@ -164,3 +164,26 @@ test('game data: 34 pets and 21 mounts, Health 8x Damage for balanced', () => {
   assert.equal(Object.keys(G.PETS).length, 34); assert.equal(Object.keys(G.MOUNTS).length, 21);
   assert.equal(G.PETS.Genie.d1, 800000); assert.equal(G.PETS.Genie.h1, 19200000);
 });
+
+// ---- Regressions from the independent review ----
+test('REVIEW: an equipped pet without level makes the advice USIKKER, not SELG', () => {
+  const eq = gear.slice(); eq[9] = { id: 'chick', kind: 'pet', name: 'Chicken', species: 'Chicken', level: null, d: 114, h: 928, stats: { cc: 1 } };
+  const elk = { ...gear[9], id: 'elk2', level: 1 };
+  assert.equal(E.analyzeCompanion(eq, elk, opt).verdict, 'USIKKER');
+});
+
+test('REVIEW: a candidate without kind is USIKKER', () => {
+  const r = E.analyzeCompanion(gear, { d: 9e6, h: 9e7, level: 5, stats: { cd: 80 } }, opt);
+  assert.equal(r.verdict, 'USIKKER');
+});
+
+test('REVIEW: small whole-number values still give a level (Common pets)', () => {
+  // Chicken Lv 10: Damage 100*1.01^9*1.14 = 124.7 -> "124"; Health 800*1.01^9*1.16 = 1014.9 -> "1.01k"
+  const r = E.inferLevel('pet', 'Chicken', 124, 1010, { d: 14, h: 16 });
+  assert.ok(r && r.candidates.includes(10), JSON.stringify(r));
+});
+
+test('REVIEW: level inference never goes above max level 100', () => {
+  const r = E.inferLevel('pet', 'Genie', 1e9, 2.4e10, { d: 14, h: 16 });
+  assert.equal(r, null);
+});
