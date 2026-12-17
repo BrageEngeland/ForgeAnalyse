@@ -1,25 +1,76 @@
-# ForgeAnalyse
+# ForgeAnalyse 4.0
 
-Åpne **ForgeAnalyse.html** i Chrome. Velg **Minivindu** og gå tilbake til spillet for å vise rådet over andre vinduer. Hvis spillet selv stopper når det mister fokus, må du beholde spillet aktivt.
+Analyseassistent for Forge Master. Appen leser spillvinduet, holder et inventar av utstyr, pets og mounts, og anbefaler **BYTT**, **SELG** eller **USIKKER** ut fra hele builden din.
 
-Hele appen ligger i filen, også tekstgjenkjenningen. Du trenger ingen bygging for å bruke den.
+## Kom i gang (Mac)
 
-## Oppdatering på Mac
+1. Hent siste versjon: `cd ~/ForgeAnalyse && git pull` (branch `claude/forgeanalyse-v4`).
+2. Åpne **ForgeAnalyse.html** i Chrome. Alt ligger i filen, også tekstgjenkjenningen.
+3. Trykk **Velg spillvindu** og velg Forge Master.
+4. Fanene:
+   - **Forge:** forge-sammenligningen (BYTT/SELG) og den automatiske forge-runden.
+   - **Pets** og **Mount:** leser kortet du åpner, og sjekker hele samlingen automatisk.
+   - **Utstyrt:** fasiten for hva som er på (utstyr, mount, pets, totaler), beste kombinasjon og hele samlingen.
+   - **Tech Tree:** leser nivåene fra spillet og anbefaler hva du bør forske på.
+5. Inventar og innstillinger lagres lokalt i Chrome. Under Utstyrt kan du eksportere og importere en sikkerhetskopi.
 
-Etter at du har klonet repoet én gang, åpner du Terminal i mappen og kjører `git pull --ff-only`. Last inn HTML-filen på nytt i Chrome. Bruk samme mappe, filnavn og nettleserprofil for å beholde lokale data. En ny plassering kan gi en ny profil.
+### Hold spillet synlig
 
-## I spillet
+Spillet pauser når vinduet ikke vises (et annet skrivebord, minimert eller skjult). Legg spillet og Chrome side om side, for eksempel med «Fyll venstre halvdel» på den grønne knappen. Kommer det en «Offline Reward» etter en pause, trykker appen Collect og fortsetter.
 
-1. Velg **Velg spillvindu** og del bare vinduet med spillet. Du kan også åpne enkeltbilder.
-2. Under **Egg** åpner du et pet med Damage, Health og bonusene synlige. Hvis avlesningen feiler, velger du **Marker felt** og markerer bare tallinjene. Du kan også skrive dem inn. 
-3. **BYTT** viser hvilket aktivt kort som bør ut. **SELG** betyr at du beholder det aktive laget. Vurder alternativene i samlingen før du bruker et pet som XP. Kort som samsvarer med aktive verdier viser **I BRUK**. Bekreft byttet i profilen etter at du har byttet i spillet.
-4. Juster antall manuelt under **Klekket** og **Uklekket**. Kortene i samlingen brukes til å teste lag. Antall egg er en separat oversikt.
-5. Under **Tech Tree** åpner et klikk på et forslag rett kategori, Technology og node. Oppdater delnivå og beholdning når forskningen er ferdig.
+## Automatisering (valgfritt)
 
-Rådene bygger på en beregningsmodell med lik vekt på PvE og PvP. Skills er utelatt. Kontroller tallene. Verktøyet styrer aldri spillet. Avlesning og lagring skjer lokalt.
+En nettside kan ikke klikke i andre apper, så en liten hjelper kjører i Terminal:
 
-## Vedlikehold
+```bash
+pip3 install pyobjc-framework-Quartz
+python3 tools/forge_clicker.py --live --max 300
+```
 
-Endre main.js og ui.html. Kjør `python3 build.py` og ta med den oppdaterte ForgeAnalyse.html i samme commit. Byggeskriptet gjenbruker OCR-motoren og lisensene i den innsjekkede filen. Ingen ekstra pakker kreves. Åpne den ferdige filen i Chrome og test endringene.
+Gi Terminal tilgang under Systeminnstillinger → Personvern og sikkerhet → Tilgjengelighet. Lim nøkkelen fra hjelperen inn i **Klikk-hjelper**, huk av **Ekte klikk** og **Automatikk på**.
 
-Startverdiene er en personlig spillprofil. Hold repoet privat. Skjermbilder, lokale valg og nettleserdata skal ikke legges inn. Datakilder, beregningsantakelser og tredjepartslisenser finnes nederst i appen.
+- **Forge-runde:** trykker Auto og Start, venter til brettet er fullt, trykker Equip når builden blir bedre og ellers Sell, og starter på nytt. Våpenets type (melee/ranged) leses fra navnet på kortet.
+- **Pets-sjekk og Mount-sjekk:** leser samlingen fra beste rarity og ett nivå under (stopper ved beste −2), finner beste lag og bytter selv (Remove før Equip for pets). Appen husker hvor hvert kort ligger i listen, så byttene går rett dit.
+- **Tech Tree:** leser «Max»/«2/5» under hver node. Nodene trykkes aldri.
+- Tilfeldig pause før hver Sell/Equip/Remove (standard 0,7–1,2 s). `--max` begrenser Sell/Equip i forge-runden. Pets/mount-sjekkene får alltid gjøre seg ferdig.
+- Hjelperen klikker bare når spillet ligger øverst der knappen er (flash-modus: spillet aktiveres et øyeblikk, så kommer musen og fokuset tilbake). Er spillet dekket, venter appen.
+- Upgrade, Summon og Forge Level trykkes aldri. Ctrl+C stopper hjelperen.
+- Automatisering kan bryte spillets vilkår. Du bruker det på egen risiko.
+
+## Slik regnes rådet
+
+Alle kategorier bruker samme motor (`src/engine.js`). Den sammenligner aldri bare to kort isolert. Hvert forslag regnes som en ny build mot den du har.
+
+- Flate verdier legges sammen. Damage % og Melee/Ranged Damage % multipliseres.
+- Totalene fra spillet brukes som anker, så bonuser som ikke står på kortene (helt, skills, forskning) ikke telles dobbelt.
+- DPS = skade × crit-faktor (1 + sjanse × (20 % + Critical Damage)) × (1 + Double Chance) × 5.-angrepsbonus / angrepsintervall. Angrepsintervallet går i 0,1 s-steg.
+- Overlevelse = Health (×6 i Arena) / (1 − Block) + nyttig heling fra Lifesteal og Regen.
+- Profiler: Balansert (skade 60 % PvE / 55 % PvP), Maks DPS, Maks overlevelse eller Egne vekter. PvE og PvP teller likt.
+- **Pets og mounts sammenlignes på samme level.** Appen viser både «akkurat nå» og «ved samme level», foreslår å slå det svakeste kortet inn i det beste, og tester alle kombinasjoner av 3 pets og 1 mount du eier.
+
+Verifisert mot spillet ditt: summene i profilpanelet, pet-vekst ×1,01 per level (Genie Lv 1 og 44), mount-vekst ×1,006 (Mini Dragon Lv 1 og 46) og mastery fra Tech Tree (14/16 % pets, 12/12 % mounts). Det som er antatt, står i appen under **Kilder og antakelser**.
+
+## Utvikling
+
+```
+src/gamedata.js   spilldata med kilder (pets, mounts, våpen, vekst, XP)
+src/engine.js     felles beregningsmotor (ren JS, testbar i Node)
+src/inventory.js  inventar: ID-er, logg, angre, dedupe, eksport/import
+src/cardparse.js  tolker OCR-tekst fra detaljkort
+main.js, ui.html  grensesnitt og skjermavlesning
+tools/forge_clicker.py  klikk-hjelper for macOS
+```
+
+Etter endringer: `python3 build.py`, og commit den oppdaterte ForgeAnalyse.html sammen med kildefilene.
+
+Tester:
+
+```bash
+for t in tests/*.test.js; do node $t; done      # 51 enhetstester (motor, inventar, parser, våpenliste)
+python3 tests/e2e_cards.py ~/forge-fixtures     # ende-til-ende i Chrome med ekte skjermbilder
+python3 tests/e2e_screens.py ~/forge-fixtures   # gjenkjenning av spillskjermer
+```
+
+E2E-testen trenger Playwright og skjermbilder fra spillet. Skjermbildene legges ikke i repoet. Mangler en fil, hoppes kortet over.
+
+Hold repoet privat. Uoffisielt verktøy. Appen styrer aldri spillet, med mindre du selv starter klikk-hjelperen og slår på automatikken.
