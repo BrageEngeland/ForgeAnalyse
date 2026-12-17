@@ -7,3 +7,4 @@
 *.zip
 tests/fixtures/
 __pycache__/
+tools/.clicker_token

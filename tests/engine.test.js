@@ -187,3 +187,42 @@ test('REVIEW: level inference never goes above max level 100', () => {
   const r = E.inferLevel('pet', 'Genie', 1e9, 2.4e10, { d: 14, h: 16 });
   assert.equal(r, null);
 });
+
+// ---- Team plan (automatic pet/mount equipping) ----
+test('topRarities: highest rarity present and one below', () => {
+  const items = [{ kind: 'pet', rarity: 'Mythic' }, { kind: 'pet', rarity: 'Epic' }, { kind: 'mount', rarity: 'Ultimate' }];
+  assert.deepEqual(E.topRarities(items, 'pet'), ['Ultimate', 'Mythic']);
+  assert.deepEqual(E.topRarities(items, 'mount'), ['Legendary', 'Ultimate']);
+});
+
+test('planTeam: picks the better mount and keeps pets, exact on/off lists', () => {
+  const dragon46 = { id: 'dragon46', kind: 'mount', name: 'Mini Dragon', species: 'Mini Dragon', rarity: 'Ultimate', level: 46, d: 5.13e6, h: 41e6, stats: { me: 4.73, d: 2.24 } };
+  const plan = E.planTeam(gear, [genie44, dragon46], opt);
+  assert.equal(plan.mount && plan.mount.to.id, 'dragon46');
+  assert.equal(plan.mount.from.id, 'droid');
+  assert.equal(plan.addPets.length, 0, 'Lv 44 Genie is not better than the current trio');
+  assert.ok(plan.gain > 0.03);
+  assert.equal(JSON.stringify(gear), frozen);
+});
+
+test('planTeam: lower rarities than the top two are ignored', () => {
+  const strongEpic = { id: 'epic', kind: 'pet', name: 'Tiger', species: 'Tiger', rarity: 'Epic', level: 100, d: 9e7, h: 9e8, stats: { cd: 80, me: 50 } };
+  const plan = E.planTeam(gear, [strongEpic, genie44], opt);
+  assert.ok(!plan.addPets.some(a => a.id === 'epic'));
+  assert.deepEqual(plan.petRarities, ['Ultimate', 'Mythic']);
+});
+
+test('planTeam: swaps a pet when a better one of an allowed rarity exists', () => {
+  const great = { id: 'great', kind: 'pet', name: 'Spectral Tiger', species: 'Spectral Tiger', rarity: 'Mythic', level: 1, d: 2.73e6, h: 7.42e6, stats: { cd: 80, me: 50 } };
+  const plan = E.planTeam(gear, [great], opt);
+  assert.deepEqual(plan.addPets.map(a => a.id), ['great']);
+  assert.equal(plan.removePets.length, 1);
+});
+
+test('weapon list: melee/ranged for every age (forgemaster.pro)', () => {
+  const W = require('../src/gamedata.js').WEAPONS;
+  assert.equal(Object.keys(W).length, 78);
+  assert.deepEqual(W.Rapier, ['Early-Modern', 'me']);
+  assert.deepEqual(W.Musket, ['Early-Modern', 'ra']);
+  assert.ok(Object.values(W).every(([, t]) => t === 'me' || t === 'ra'));
+});

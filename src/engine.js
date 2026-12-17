@@ -237,13 +237,43 @@
     return out;
   }
 
+
+  // ---- Team plan for automatic equipping ----------------------------------
+  // The two highest rarities present among owned cards of one kind (e.g. Mythic + Ultimate).
+  function topRarities(items, kind, depth = 2) {
+    const idx = items.filter(a => a && companionKind(a) === kind && a.rarity).map(a => G.RARITIES.indexOf(a.rarity)).filter(i => i >= 0);
+    if (!idx.length) return [];
+    const top = Math.max(...idx);
+    return G.RARITIES.slice(Math.max(0, top - depth + 1), top + 1);
+  }
+  // Best pets and mount among the equipped cards plus owned cards of the top two rarities.
+  // Returns the target team and the exact changes: which ids come off and which go on.
+  function planTeam(eq, owned, o, opts = {}) {
+    const all = eq.filter(Boolean).concat(owned);
+    const petR = opts.petRarities || topRarities(all, 'pet'), mountR = opts.mountRarities || topRarities(all, 'mount');
+    const pool = owned.filter(a => { const k = companionKind(a); return (k === 'pet' && petR.includes(a.rarity)) || (k === 'mount' && mountR.includes(a.rarity)); })
+      .filter(a => a.level >= 1 && a.d > 0 && a.h > 0);
+    const base = anchor(eq, o), cur = evaluate(eq, o, base), best = optimizeTeam(eq, pool, o, base);
+    const ids = l => l.filter(Boolean).map(a => a.id);
+    const nowPets = ids(PET_SLOTS.map(i => eq[i])), newPets = ids(best.gear.slice(9));
+    const plan = {
+      petRarities: petR, mountRarities: mountR, considered: pool.length, tested: best.count,
+      gain: change(best.value, cur.score), team: best.gear.slice(8),
+      removePets: PET_SLOTS.map(i => eq[i]).filter(a => a && !newPets.includes(a.id)),
+      addPets: best.gear.slice(9).filter(a => a && !nowPets.includes(a.id)),
+      mount: (best.gear[8] && eq[MOUNT_SLOT] && best.gear[8].id !== eq[MOUNT_SLOT].id) || (best.gear[8] && !eq[MOUNT_SLOT]) ? { from: eq[MOUNT_SLOT], to: best.gear[8] } : null
+    };
+    plan.changes = plan.addPets.length + (plan.mount ? 1 : 0);
+    return plan;
+  }
+
   // Forge (gear) recommendation: same model, gear has no level normalisation.
   function analyzeGear(eq, slot, item, o, kind = o.kind) {
     const r = compareSwap(eq, slot, item, o, kind);
     return { verdict: r.total > 1e-6 ? 'BYTT' : 'SELG', slot, incumbent: eq[slot], candidate: item, now: r, profile: (PROFILES[o.profile] || PROFILES.balanced).label };
   }
 
-  const Engine = { KEYS, PET_SLOTS, MOUNT_SLOT, PROFILES, weights, stats, interval, change, anchor, evaluate, delta, compareSwap, atLevel, companionKind, shownRange, inferLevel, petXpToNext, petXpValue, levelAfterXp, mergePets, optimizeTeam, analyzeCompanion, analyzeGear };
+  const Engine = { KEYS, PET_SLOTS, MOUNT_SLOT, PROFILES, weights, stats, interval, change, anchor, evaluate, delta, compareSwap, atLevel, companionKind, shownRange, inferLevel, petXpToNext, petXpValue, levelAfterXp, mergePets, optimizeTeam, analyzeCompanion, analyzeGear, topRarities, planTeam };
   root.ForgeEngine = Engine;
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
 })(typeof window !== 'undefined' ? window : globalThis);

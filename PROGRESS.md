@@ -1,10 +1,10 @@
 # PROGRESS – ForgeAnalyse 4.0
 
-Sist oppdatert: 2026-12-17. Branch: `claude/forgeanalyse-v4` (ikke pushet: mangler push-tilgang fra agentmiljøet).
+Sist oppdatert: 2026-12-17 kveld. Branch: `claude/forgeanalyse-v4`, PR #1. Pushes fra brukerens Terminal (agentmiljøet har ikke push-tilgang).
 
 ## Gjeldende status
 
-P0 er implementert og testet. P1 er delvis ferdig: pet/mount-avlesning og Live er testet med ekte skjermbilder, mens automatisk klikking ikke er testet på Mac. P2 er delvis ferdig (dokumentasjon og forenklet UI).
+P0 og P1 er implementert og kjørt live på brukerens Mac: forge-runde med automatisk Equip/Sell, pets-sjekk, mount-sjekk, avlesning av Tech Tree og klikk-hjelper i flash-modus. P2 (dokumentasjon, faner) er oppdatert.
 
 ## Gap-analyse (utgangspunkt 3.1)
 
@@ -17,10 +17,10 @@ P0 er implementert og testet. P1 er delvis ferdig: pet/mount-avlesning og Live e
 | Navn/rarity | Nei | Leses fra tittelen (metningsmaske) og matches mot katalog |
 | Inventar | gear[12] + pool uten ID | ID per kort, kind/species/rarity/level, logg, flerstegs angre, eksport/import, duplikatsjekk |
 | Dedupe av egg | Signatur på tall | Signatur med navn og level + «sett før»-register |
-| UI | 4 faner, valg av fane før avlesning | Live (autodeteksjon), Inventar, Egg, Tech Tree. Avansert er foldet inn |
+| UI | 4 faner, valg av fane før avlesning | Forge, Pets, Mount, Utstyrt, Tech Tree med autodeteksjon |
 | Minivindu | Råd + hint | + DPS-, Health- og samlet endring |
-| Automatisering | Ingen | `tools/forge_clicker.py` (Equip/Sell, tørrkjøring som standard) |
-| Tester | Ingen | 46 enhetstester + E2E i Chrome |
+| Automatisering | Ingen | `tools/forge_clicker.py` + forge-runde, pets/mount-sjekk og Tech Tree-lesing |
+| Tester | Ingen | 51 enhetstester + E2E i Chrome |
 
 ## Fullført
 
@@ -35,14 +35,25 @@ P0 er implementert og testet. P1 er delvis ferdig: pet/mount-avlesning og Live e
 - [x] Inventar-fane, profilvelger, minivindu, forenklet side, ny hjelpetekst
 - [x] Klikk-hjelper (selvtest OK på Linux)
 
+## Lagt til etter første versjon (17.12, testet live med brukeren)
+
+- [x] Klikk-hjelper: flash-modus (bakgrunnsklikk via PID virker ikke mot iPad-appen), dekningssjekk, egen grense for navigasjon, pets/mount-sjekker telles ikke mot `--max`
+- [x] Forge-runde: Auto → Start → vent til brettet er fullt → Sell/Equip → på nytt. Start trykkes også når Auto Forge-vinduet står åpent. Offline Reward hentes
+- [x] Våpen: navnet leses fra kortet, melee/ranged fra våpenlisten på forgemaster.pro (78 våpen)
+- [x] Pets/Mount-sjekk: rarity fra rutefarge (fargetone), stopp ved beste −2, egg hoppes over, failsafe på rarity fra tallene, scroll målt i full farge (ingen rader hoppes over), plass i listen huskes for byttene
+- [x] Bytt fra et åpent pet/mount-kort som sier BYTT
+- [x] Tech Tree lest fra spillet (nivåer og potions), uten å trykke på noder
+- [x] Faner: Forge, Pets, Mount, Utstyrt, Tech Tree
+- [x] Ytelse: forge-sammenligning med ~80 pets/mounts 2,5 s → 20 ms (redusert lagpool)
+- [x] Tilfeldig pause 0,7–1,2 s før Sell/Equip/Remove
+
 ## Pågående / gjenstår
 
-1. **Kalibrere Equip/Sell-posisjon** (`forgeButtons` i main.js). Posisjonen er beregnet fra `locate()` uten et ekte skjermbilde av forge-sammenligningen. Ta et skjermbilde, kjør tørrkjøring og sammenlign punktene i Debug-loggen.
-2. **Teste klikk-hjelperen på Mac:** `pid`-modus (`CGEventPostToPid`) mot iOS-appen og Tilgjengelighet-tillatelse. Fallback: `--mode global`.
-3. Forge-flyten bruker fortsatt den gamle tallavlesningen for to kort. Navn/level på gear leses ikke (trengs ikke for beregningen).
-4. Tech Tree-råd bruker fortsatt den gamle prioriteringen, men mastery-gevinsten regnes med den nye motoren.
-5. Mount-sammenslåing/XP: ingen pålitelige data, så det gis ikke slå-sammen-råd for mounts.
-6. Egne faner for Dashboard/History/Settings/Debug er slått sammen (Avansert, Inventar-logg, Debug i bunnen). Det var et bevisst valg etter at brukeren ba om en enklere side.
+1. Et forge-kort ble ikke lest live (Cardigan med «-2.51% Skill Cooldown» under «You Died»). Det samme bildet leses riktig offline. Toleransen er økt, og appen prøver nå 5 ganger før den stopper med beskjed. Trenger Debug-linjene («ingen avgjørelse») hvis det skjer igjen.
+2. Tech Tree: noden som forskes på akkurat nå er ikke testet. Uleste noder beholder gammel verdi.
+3. Gear leses ikke fra utstyrspopupene på hjemskjermen. Det synkes via forge-sammenligningene.
+4. Mount-sammenslåing/XP: ingen pålitelige data, så det gis ikke slå-sammen-råd for mounts.
+5. Pax9-grenen i Tech Tree er ikke med (ukjente data).
 
 ## Uavhengig gjennomgang (QA-agent)
 
@@ -56,9 +67,9 @@ P0 er implementert og testet. P1 er delvis ferdig: pet/mount-avlesning og Live e
 
 ## Kjente begrensninger og bugs
 
-- Klikk i bakgrunnen mot iOS-apper på Mac er ikke verifisert.
-- `confirmMerge` setter estimerte verdier (merket «estimert»). Brukeren bør lese kortet på nytt etterpå.
-- Lav oppløsning (f.eks. et nedskalert skjermbilde) kan gjøre at tittelen ikke blir lest. Da brukes kort fra inventaret med samme tall, ellers USIKKER.
+- Spillet pauser når vinduet ikke vises, og klikk sendes bare når spillet ligger øverst.
+- `confirmMerge` setter estimerte verdier (merket «estimert»). Kortet bør leses på nytt etterpå.
+- Lagregningen i forge-sammenligningen bruker de 8 beste pets og 4 beste mounts hver for seg (av de to beste rarityene). Det er en tilnærming. «Optimaliser nå» under Utstyrt tester alt.
 
 ## Viktige tekniske beslutninger
 
@@ -70,16 +81,13 @@ P0 er implementert og testet. P1 er delvis ferdig: pet/mount-avlesning og Live e
 
 ## Teststatus
 
-- Enhetstester: `node --test tests/*.test.js` → 46/46 (motor 25, inventar/parser 21), inkludert regresjoner fra uavhengig gjennomgang. Mock-data er merket i testene; tallene er fra ekte kort.
-- Integrasjon/E2E: `python3 tests/e2e_cards.py <fixtures>` → 5/5 i headless Chrome med ekte skjermbilder (Genie Lv 44 → SELG, Tiger og Droid → I BRUK, inventar, eksempelkort).
-- Ikke verifisert ende-til-ende: live skjermdeling på brukerens Mac etter oppdatering, automatisk klikk.
-
-## Siste relevante commit
-
-Se `git log --oneline` på branchen. Siste funksjonelle commit: «Add unit tests (35) and make the card parser tolerate OCR noise».
+- Enhetstester: `for t in tests/*.test.js; do node $t; done` → 51/51 (motor 29, inventar/parser 22).
+- E2E: `tests/e2e_cards.py` 3/3 tilgjengelige kort, `tests/e2e_screens.py` 14/14 spillskjermer (hjem, pets, mounts, skills, Auto Forge, Offline Reward, Tech Tree, kort).
+- Simuleringer (ikke i repoet): falsk spill-liste med 62 pets (alle lest én gang, riktig plass, hopp rett til kort), scroll-måling 30/30, Tech Tree-lesing på ekte skjermbilder inkludert feil på én rad.
+- Live på Mac: forge-runde, pets-sjekk med bytter, Tech Tree-lesing.
 
 ## Anbefalt neste steg
 
-1. Få filene over til brukerens `~/ForgeAnalyse` (eller push branchen) og åpne ForgeAnalyse.html i Chrome.
-2. Vis en forge-sammenligning, ta skjermbilde og kalibrer `forgeButtons` i tørrkjøring.
-3. Kjør `python3 tools/forge_clicker.py` på Mac-en og test først tørrkjøring, så `--live` med `--max 3`.
+1. Kjøre forge-runden en stund og sende Debug-linjer hvis et kort ikke leses.
+2. Teste «Sjekk mount nå» med et faktisk bytte.
+3. Eventuelt: lese utstyr fra popupene på hjemskjermen, og Pax9 i Tech Tree.

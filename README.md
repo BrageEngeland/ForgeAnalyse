@@ -4,38 +4,37 @@ Analyseassistent for Forge Master. Appen leser spillvinduet, holder et inventar 
 
 ## Kom i gang (Mac)
 
-1. Hent siste versjon: `cd ~/ForgeAnalyse && git pull` (eller bytt til branchen `claude/forgeanalyse-v4`).
+1. Hent siste versjon: `cd ~/ForgeAnalyse && git pull` (branch `claude/forgeanalyse-v4`).
 2. Åpne **ForgeAnalyse.html** i Chrome. Alt ligger i filen, også tekstgjenkjenningen.
-3. Gå til **Inventar** og sjekk at utstyr, pets og mount stemmer med spillet. Under **Live → Avansert** legger du inn Total Damage og Total Health fra profilpanelet i spillet (i-knappen under utstyret).
-4. Trykk **Velg spillvindu** og velg Forge Master.
-5. Forge et item, eller åpne et pet- eller mount-kort. **Live** kjenner selv igjen hva som vises.
-6. Gjør valget i spillet. Trykk deretter **Jeg byttet i spillet** eller **Jeg slo sammen**. Inventaret endres bare da.
+3. Trykk **Velg spillvindu** og velg Forge Master.
+4. Fanene:
+   - **Forge:** forge-sammenligningen (BYTT/SELG) og den automatiske forge-runden.
+   - **Pets** og **Mount:** leser kortet du åpner, og sjekker hele samlingen automatisk.
+   - **Utstyrt:** fasiten for hva som er på (utstyr, mount, pets, totaler), beste kombinasjon og hele samlingen.
+   - **Tech Tree:** leser nivåene fra spillet og anbefaler hva du bør forske på.
+5. Inventar og innstillinger lagres lokalt i Chrome. Under Utstyrt kan du eksportere og importere en sikkerhetskopi.
 
-**Minivindu** viser rådet over alle vinduer. Inventar og innstillinger lagres lokalt i Chrome. Bruk samme fil og samme Chrome-profil. Under Inventar kan du eksportere og importere en sikkerhetskopi.
+### Hold spillet synlig
 
-### Vinduer på Mac uten at spillet pauser
+Spillet pauser når vinduet ikke vises (et annet skrivebord, minimert eller skjult). Legg spillet og Chrome side om side, for eksempel med «Fyll venstre halvdel» på den grønne knappen. Kommer det en «Offline Reward» etter en pause, trykker appen Collect og fortsetter.
 
-- Ikke minimer (⌘M) eller skjul (⌘H) Forge Master. Da stopper bildene til skjermdelingen.
-- Bytt med ⌘Tab, eller legg spillet på eget skrivebord og bytt med Ctrl ←/→.
-- Best: hold musen over den grønne knappen i spillvinduet og velg «Fyll venstre halvdel». Legg Chrome på høyre halvdel.
-- Observert 17.12.2026: spillet fortsatte å kjempe mens vinduet lå på et annet skrivebord uten fokus.
-
-## Automatisk klikking (valgfritt)
+## Automatisering (valgfritt)
 
 En nettside kan ikke klikke i andre apper, så en liten hjelper kjører i Terminal:
 
 ```bash
 pip3 install pyobjc-framework-Quartz
-python3 tools/forge_clicker.py            # tørrkjøring: viser bare hva den ville klikket
-python3 tools/forge_clicker.py --live     # ekte klikk
+python3 tools/forge_clicker.py --live --max 300
 ```
 
-Gi Terminal tilgang under Systeminnstillinger → Personvern og sikkerhet → Tilgjengelighet. Lim nøkkelen som hjelperen viser inn under **Automatisk klikking** i appen, og slå automatikken på.
+Gi Terminal tilgang under Systeminnstillinger → Personvern og sikkerhet → Tilgjengelighet. Lim nøkkelen fra hjelperen inn i **Klikk-hjelper**, huk av **Ekte klikk** og **Automatikk på**.
 
-- Bare **Equip/Sell** på forge-sammenligninger automatiseres. Pets, sammenslåing og egg gjør du selv.
-- Appen klikker først etter to like avlesninger. Før klikket sjekker den på nytt at samme kort fortsatt vises.
-- Pause før hvert klikk (standard 1,5 s), et tak på antall handlinger og en nøkkel som hindrer andre sider i å bruke hjelperen. Ctrl+C stopper hjelperen.
-- Ved våpenbytte (melee/ranged) klikker appen aldri selv.
+- **Forge-runde:** trykker Auto og Start, venter til brettet er fullt, trykker Equip når builden blir bedre og ellers Sell, og starter på nytt. Våpenets type (melee/ranged) leses fra navnet på kortet.
+- **Pets-sjekk og Mount-sjekk:** leser samlingen fra beste rarity og ett nivå under (stopper ved beste −2), finner beste lag og bytter selv (Remove før Equip for pets). Appen husker hvor hvert kort ligger i listen, så byttene går rett dit.
+- **Tech Tree:** leser «Max»/«2/5» under hver node. Nodene trykkes aldri.
+- Tilfeldig pause før hver Sell/Equip/Remove (standard 0,7–1,2 s). `--max` begrenser Sell/Equip i forge-runden. Pets/mount-sjekkene får alltid gjøre seg ferdig.
+- Hjelperen klikker bare når spillet ligger øverst der knappen er (flash-modus: spillet aktiveres et øyeblikk, så kommer musen og fokuset tilbake). Er spillet dekket, venter appen.
+- Upgrade, Summon og Forge Level trykkes aldri. Ctrl+C stopper hjelperen.
 - Automatisering kan bryte spillets vilkår. Du bruker det på egen risiko.
 
 ## Slik regnes rådet
@@ -54,7 +53,7 @@ Verifisert mot spillet ditt: summene i profilpanelet, pet-vekst ×1,01 per level
 ## Utvikling
 
 ```
-src/gamedata.js   spilldata med kilder (pets, mounts, vekst, XP)
+src/gamedata.js   spilldata med kilder (pets, mounts, våpen, vekst, XP)
 src/engine.js     felles beregningsmotor (ren JS, testbar i Node)
 src/inventory.js  inventar: ID-er, logg, angre, dedupe, eksport/import
 src/cardparse.js  tolker OCR-tekst fra detaljkort
@@ -67,10 +66,11 @@ Etter endringer: `python3 build.py`, og commit den oppdaterte ForgeAnalyse.html 
 Tester:
 
 ```bash
-node --test tests/*.test.js                     # 46 enhetstester (motor, inventar, parser)
+for t in tests/*.test.js; do node $t; done      # 51 enhetstester (motor, inventar, parser, våpenliste)
 python3 tests/e2e_cards.py ~/forge-fixtures     # ende-til-ende i Chrome med ekte skjermbilder
+python3 tests/e2e_screens.py ~/forge-fixtures   # gjenkjenning av spillskjermer
 ```
 
 E2E-testen trenger Playwright og skjermbilder fra spillet. Skjermbildene legges ikke i repoet. Mangler en fil, hoppes kortet over.
 
-Hold repoet privat. Uoffisielt verktøy. Rådgiveren styrer aldri spillet, med mindre du selv starter klikk-hjelperen.
+Hold repoet privat. Uoffisielt verktøy. Appen styrer aldri spillet, med mindre du selv starter klikk-hjelperen og slår på automatikken.
