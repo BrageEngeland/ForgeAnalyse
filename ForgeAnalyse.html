@@ -1203,7 +1203,7 @@ wasm-feature-detect
     for (const raw of lines) {
       const line = fixDigits(raw);
       if (/equipped/i.test(raw) && !/\]/.test(raw)) out.equipped = true;
-      const title = raw.match(/[[(|{]\s*([A-Za-z-]{3,})\s*[\])|}]\s*(.+)$/);
+      const title = raw.match(/^(?:.*?[[(|{])?\s*([A-Za-z-]{3,})\s*[\])|}]\s*([A-Za-z].+)$/);
       if (title && !out.name) {
         const tag = title[1], name = title[2].replace(/[^A-Za-z' -]/g, '').trim();
         const r = closest(tag, G.RARITIES), a = closest(tag, AGES);
@@ -1220,7 +1220,7 @@ wasm-feature-detect
         if (!out[key]) { out[key] = v; out.conf[key] = 0.95; }
         continue;
       }
-      const sub = line.match(/^[+\-−–]?\s*([0-9]+(?:\.[0-9]+)?)\s*%\s*(.+)$/);
+      const sub = line.match(/([0-9]+(?:\.[0-9]+)?)\s*%\s*([A-Za-z][A-Za-z ]*)\s*$/); // tolerate junk before '+'
       if (sub) {
         const sk = statKey(sub[2]), v = +sub[1];
         if (!sk) { out.issues.push('Ukjent bonus: ' + raw); continue; }
