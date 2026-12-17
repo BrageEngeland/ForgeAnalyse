@@ -221,7 +221,8 @@
         }
       }
       merges.sort((x, y) => y.delta.total - x.delta.total);
-      if (merges.length && merges[0].delta.total > 1e-6) out.merge = merges[0];
+      out.merges = merges.filter(m => m.delta.total > 1e-6);
+      if (out.merges.length) out.merge = out.merges[0];
     }
 
     // Whole-team check with everything owned (current levels).

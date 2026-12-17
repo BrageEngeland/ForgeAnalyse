@@ -528,7 +528,7 @@ function ratePet(a){
  if(r.verdict!=='I BRUK'&&best){
   body+='<div class="metrics">'+[[pot?.dps,'DPS'],[pot?.health,'Health'],[pot?.total,'Samlet']].map(([v,n])=>'<div><small>'+n+(best.cmpLevel?' ved Lv '+best.cmpLevel:'')+'</small><strong class="'+sign(v??0)+'">'+pctOrDash(v)+'</strong></div>').join('')+'</div>';
   body+=row('Akkurat nå (faktiske level)',pctOrDash(now.total)+' samlet · '+pctOrDash(now.dps)+' DPS · '+pctOrDash(now.health)+' Health');
-  if(r.merge)body+=note('<b>Slå sammen:</b> bruk '+esc(r.merge.fodder.name)+' '+lvTxt(r.merge.fodder)+' som XP i '+esc(r.merge.into.name)+' '+lvTxt(r.merge.into)+' → ca. Lv '+r.merge.level+'. Gir '+pct(r.merge.delta.total)+' samlet. XP-tabellen er et estimat.')+'<div class="actions"><button id="mergeDone">Jeg slo sammen i spillet</button></div>';
+  if(r.merge)body+=note('<b>Slå sammen:</b> bruk '+esc(r.merge.fodder.name)+' '+lvTxt(r.merge.fodder)+' som XP i '+esc(r.merge.into.name)+' '+lvTxt(r.merge.into)+' → ca. Lv '+r.merge.level+'. Gir '+pct(r.merge.delta.total)+' samlet.'+(r.merges[1]?' Neste beste: '+esc(r.merges[1].into.name)+' '+lvTxt(r.merges[1].into)+' → Lv '+r.merges[1].level+' ('+pct(r.merges[1].delta.total)+').':'')+' XP-tabellen er et estimat.')+'<div class="actions"><button id="mergeDone">Jeg slo inn i '+esc(r.merge.into.name)+'</button>'+(r.merges[1]?'<button id="mergeDone2">Jeg slo inn i '+esc(r.merges[1].into.name)+'</button>':'')+'</div>';
   if(r.team&&r.team.gain>1e-6)body+=note('Beste lag med alt du eier: '+r.team.after.gear.slice(8).map(t=>esc(t?.name||'–')+' '+lvTxt(t)).join(' / ')+' ('+pct(r.team.gain)+' mot beste lag uten dette kortet).');
   body+='<details><summary>Hvorfor?</summary>'+r.options.map(o=>row('Erstatt '+esc(o.incumbent?.name||'tom')+' '+lvTxt(o.incumbent),'nå '+pctOrDash(o.now.total)+' · likt level '+pctOrDash(o.potential?.total))).join('')+
    note(r.reasons.join(' ')+' Profil: '+r.profile+'. Level merket * er beregnet fra tallene og Tech Tree.'+(a.conf!=null?' Avlesning: '+fmt(100*a.conf,0)+' % sikker.':''))+'</details>';
@@ -536,6 +536,7 @@ function ratePet(a){
  if(lowConf)body=note('Avlesningen er usikker ('+fmt(100*a.conf,0)+' %). Kontroller tallene under «Rett tall» før du følger rådet.')+body;
  $('animalout').innerHTML=head+body;
  if($('mergeDone'))$('mergeDone').onclick=()=>confirmMerge(r.merge);
+ if($('mergeDone2'))$('mergeDone2').onclick=()=>confirmMerge(r.merges[1]);
  $('petactions').hidden=r.verdict==='I BRUK';$('acceptpet').hidden=r.verdict!=='BYTT';
  $('acceptpet').textContent='Jeg byttet ut '+(inc?.name||'')+' i spillet';
  $('addpet').hidden=!!known;
@@ -943,7 +944,8 @@ async function helper(path,body){
 // Sell and Equip centres from the comparison layout that locate() found. Calibrated on screenshots;
 // the debug log shows the computed points so they can be checked in dry run.
 function forgeButtons(fb){
- const {box:b,w,h}=fb,s=b.s,left=b.x+55*s,len=b.len,cy=b.row-0.17*len;
+ // locate(): b.row is the lowest red row of Sell, b.y+566s its top row (walked up the red column).
+ const {box:b,w,h}=fb,s=b.s,left=b.x+55*s,len=b.len,cy=(b.y+566*s+b.row)/2;
  return {sell:{fx:(left+len/2)/w,fy:cy/h},equip:{fx:(left+len+0.67*len)/w,fy:cy/h}};
 }
 async function autoAct(kind,call,gain){
