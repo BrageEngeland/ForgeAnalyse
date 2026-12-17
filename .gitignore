@@ -5,3 +5,5 @@
 *.jpg
 *.jpeg
 *.zip
+tests/fixtures/
+__pycache__/

@@ -1,14 +1,20 @@
 const $=id=>document.getElementById(id);
 let worker;
-async function recognize(canvas){
- if(!worker){
-  const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
-  const src=URL.createObjectURL(new Blob([bytes('WORKER_HERE')],{type:'text/javascript'}));
-  worker=await Tesseract.createWorker('eng',1,{workerPath:src,workerBlobURL:false,cacheMethod:'none',gzip:false});
-  URL.revokeObjectURL(src);
-  await worker.setParameters({tessedit_pageseg_mode:'6'});
- }
- return (await worker.recognize(canvas)).data.text
+async function ensureWorker(){
+ if(worker)return worker;
+ const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+ const src=URL.createObjectURL(new Blob([bytes('WORKER_HERE')],{type:'text/javascript'}));
+ worker=await Tesseract.createWorker('eng',1,{workerPath:src,workerBlobURL:false,cacheMethod:'none',gzip:false});
+ URL.revokeObjectURL(src);
+ await worker.setParameters({tessedit_pageseg_mode:'6'});
+ return worker;
+}
+async function recognize(canvas){await ensureWorker();return (await worker.recognize(canvas)).data.text}
+// Single-line read (titles, levels). Restores the block mode afterwards.
+async function recognizeLine(canvas,whitelist=''){
+ await ensureWorker();
+ await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:whitelist});
+ try{return (await worker.recognize(canvas)).data.text}finally{await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''})}
 }
 function canvas(w,h){const a=document.createElement('canvas');a.width=Math.round(w);a.height=Math.round(h);return a}
 function ctx(a){return a.getContext('2d',{willReadFrequently:true})}
@@ -51,17 +57,16 @@ function crop(a,box,isNew,scale=1.5){
  }
  g.putImageData(arr,0,0);return b;
 }
-const labels={cc:'Critical Chance',cd:'Critical Damage',as:'Attack Speed',dc:'Double Chance',me:'Melee Damage',ra:'Ranged Damage',d:'Damage',h:'Health',ls:'Lifesteal',bl:'Block Chance',rg:'Health Regen',sd:'Skill Damage',sc:'Skill Cooldown'};
-const caps={cc:12,cd:80,as:40,dc:20,me:50,ra:15,d:15,h:15,ls:20,bl:5,rg:4,sd:30,sc:7};
-const slots=['Hode','Rustning','Hansker','Hals','Ring','Våpen','Støvler','Belte','Mount','Pet 1','Pet 2','Pet 3'];
+const E=window.ForgeEngine,Inv=window.Inventory,CP=window.CardParse,GD=window.GameData;
+const labels=GD.STAT_LABELS,caps=GD.STAT_CAPS,slots=Inv.SLOT_NAMES;
+// Start profile: the build read from the game on 17 Dec 2026 (all cards checked against screenshots).
 const seed=[
- ['Feather Hat',0,36400,{cd:45.6,h:5.13}],['ArmorSkirt',0,43600,{cd:47.9,as:34.6}],
- ['Gauntlet',1190,0,{cc:6.31,me:49.5}],['Treasure Key',4890,0,{cd:78.6,d:11.6}],['Emerald',9930,0,{ls:17.7,cd:52.8}],
- ['Rapier',15500,0,{d:6.62,cc:9.48}],['Leather Boots',0,54300,{ls:9.25,me:20}],['Harness',0,40700,{me:40.4,dc:7.79}],
- ['Droid',3920000,31300000,{as:9.39,cc:10.5}],['Enchanted Elk',855000,6960000,{ls:19.6,dc:14.8}],
- ['Spectral Tiger',2730000,7420000,{h:11.8,me:38.6}],['Genie',912000,22200000,{cd:32.2,as:32.3}]
-].map(([name,d,h,stats])=>({name,d,h,stats}));
-const boots={name:'Riding Boots',d:0,h:99600,stats:{cc:6.33,bl:1.4}};
+ ['Top Hat',0,92900,{dc:16.1,as:27.4},95],['ArmorSkirt',0,43600,{cd:47.9,as:34.6},19],
+ ['Gauntlet',1190,0,{cc:6.31,me:49.5},6],['Clock',13500,0,{me:47,ls:11},112],['Emerald',12800,0,{dc:19.6,as:25},107],
+ ['Rapier',21700,0,{ls:15.5,cd:40.7},109],['Riding Boots',0,84900,{as:38.3,d:14.5},86],['Harness',0,40700,{me:40.4,dc:7.79},14],
+ ['Droid',3920000,31300000,{as:9.39,cc:10.5},1,'Ultimate'],['Enchanted Elk',855000,6960000,{ls:19.6,dc:14.8},1,'Ultimate'],
+ ['Spectral Tiger',2730000,7420000,{h:11.8,me:38.6},1,'Mythic'],['Genie',912000,22200000,{cd:32.2,as:32.3},1,'Mythic']
+].map(([name,d,h,stats,level,rarity],i)=>Inv.normalizeItem({id:'seed_'+i,name,species:i>=8?name:undefined,d,h,stats,level,rarity},Inv.kindForSlot(i)));
 function parseItem(text,one=false){
  let lines=text.trim().split(/\n+/).map(l=>l.trim().replace(/,/g,'.')).filter(Boolean);
  if(lines.length!==(one?2:3))return null;
@@ -79,15 +84,9 @@ function parseItem(text,one=false){
  }
  return item;
 }
-const signature=a=>a?JSON.stringify([a.d,a.h,Object.entries(a.stats).filter(([,v])=>v>0).sort()]):'';
-const match=(a,b)=>signature(a)===signature(b);
-function stats(gear){
- let r=Object.fromEntries(Object.keys(labels).map(k=>[k,0]));
- for(let a of gear) for(let [k,v] of Object.entries(a.stats))r[k]+=v;
- return r;
-}
-function speed(v){return (Math.floor(15/(1+v/100)+1e-8)+2)/10}
-const chance=v=>Math.min(1,Math.max(0,v/100));
+const signature=a=>Inv.statSignature(a);
+const match=(a,b)=>!!a&&!!b&&signature(a)===signature(b);
+const stats=E.stats,speed=E.interval;
 const fmt=(v,n=2)=>Number(v).toLocaleString('nb-NO',{maximumFractionDigits:n});
 const pct=v=>v===Infinity?'Ny heling':(v>1e-7?'+':'')+fmt(Math.abs(v)<1e-7?0:100*v)+' %';
 const unit=v=>v>=1e9?fmt(v/1e9,3)+'b':v>=1e6?fmt(v/1e6,3)+'m':v>=1000?fmt(v/1e3,3)+'k':fmt(v);
@@ -95,45 +94,11 @@ const sign=v=>v>1e-6?'up':v< -1e-6?'down':'';
 const odds=[[100,0,0,0,0,0],[99.5,0.5,0,0,0,0],[99,1,0,0,0,0],[98,2,0,0,0,0],[95,5,0,0,0,0],[90,10,0,0,0,0],[79.664,20,0.336,0,0,0],[77.64,21.8,0.56,0,0,0],[75.305,23.762,0.933,0,0,0],[72.544,25.901,1.555,0,0,0],[69.176,28.232,2.592,0,0,0],[64.908,30.772,4.32,0,0,0],[59.258,33.542,7.2,0,0,0],[51.439,36.561,12,0,0,0],[40.149,39.851,20,0,0,0],[35.862,43.438,20.7,0,0,0],[31.228,47.347,21.425,0,0,0],[26.217,51.609,22.174,0,0,0],[20.796,56.253,22.95,0,0,0],[15,61.246,23.754,0,0,0],[15,60.415,24.585,0,0,0],[15,59.554,25.446,0,0,0],[15,58.664,26.336,0,0,0],[15,57.742,27.258,0,0,0],[15,56.788,28.212,0,0,0],[15,55.801,29.199,0,0,0],[15,54.779,30.221,0,0,0],[15,53.648,31.279,0.073,0,0],[15,52.505,32.374,0.121,0,0],[15,51.291,33.507,0.202,0,0],[15,49.984,34.68,0.336,0,0],[15,48.547,35.894,0.56,0,0],[15,46.917,37.15,0.933,0,0],[15,44.995,38.45,1.555,0,0],[15,42.612,39.796,2.592,0,0],[15,39.491,41.189,4.32,0,0],[15,35.17,42.63,7.2,0,0],[15,28.878,44.122,12,0,0],[15,19.333,45.667,20,0,0],[15,15,49.5,20.5,0,0],[15,15,48.988,21.013,0,0],[15,15,48.462,21.538,0,0],[15,15,47.924,22.076,0,0],[15,15,47.372,22.628,0,0],[15,15,46.806,23.194,0,0],[15,15,46.154,23.774,0.073,0],[15,15,45.511,24.368,0.121,0],[15,15,44.821,24.977,0.202,0],[15,15,44.062,25.602,0.336,0],[15,15,43.198,26.242,0.56,0],[15,15,42.169,26.898,0.933,0],[15,15,40.875,27.57,1.555,0],[15,15,39.149,28.259,2.592,0],[15,15,36.714,28.966,4.32,0],[15,15,33.11,29.69,7.2,0],[15,15,27.568,30.432,12,0],[15,15,18.807,31.193,20,0],[15,15,15,34.84,20.16,0],[15,15,15,34.679,20.321,0],[15,15,15,34.516,20.484,0],[15,15,15,34.352,20.648,0],[15,15,15,34.187,20.813,0],[15,15,15,34.021,20.979,0],[15,15,15,33.853,21.147,0],[15,15,15,33.684,21.316,0],[15,15,15,33.513,21.487,0],[15,15,15,33.341,21.659,0],[15,15,15,33.168,21.832,0],[15,15,15,32.993,22.007,0],[15,15,15,32.817,22.183,0],[15,15,15,32.567,22.36,0.073],[15,15,15,32.34,22.539,0.121],[15,15,15,32.079,22.719,0.202],[15,15,15,31.763,22.901,0.336],[15,15,15,31.356,23.084,0.56],[15,15,15,30.798,23.269,0.933],[15,15,15,29.99,23.455,1.555],[15,15,15,28.765,23.643,2.592],[15,15,15,26.848,23.832,4.32],[15,15,15,23.777,24.023,7.2],[15,15,15,18.785,24.215,12],[15,15,15,15,20,20],[15,15,15,15,19.74,20.26],[15,15,15,15,19.477,20.523],[15,15,15,15,19.21,20.79],[15,15,15,15,18.94,21.06],[15,15,15,15,18.666,21.334],[15,15,15,15,18.388,21.612],[15,15,15,15,18.107,21.893],[15,15,15,15,17.823,22.177],[15,15,15,15,17.535,22.465],[15,15,15,15,17.243,22.757],[15,15,15,15,16.947,23.053],[15,15,15,15,16.647,23.353],[15,15,15,15,16.343,23.657],[15,15,15,15,16.036,23.964],[15,15,15,15,15.724,24.276],[15,15,15,15,15.409,24.591],[15,15,15,15,15.089,24.911],[15,15,15,15,15,25]],cost=[2,2,3,3,4,4,5,5,6,6,7,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,0];
 const mountOdds=[[100,0,0,0,0,0],[99.99,0.01,0,0,0,0],[99.983,0.017,0,0,0,0],[99.971,0.029,0,0,0,0],[99.951,0.049,0,0,0,0],[99.916,0.084,0,0,0,0],[99.858,0.142,0,0,0,0],[99.759,0.241,0,0,0,0],[99.59,0.41,0,0,0,0],[99.302,0.698,0,0,0,0],[98.814,1.186,0,0,0,0],[97.984,2.016,0,0,0,0],[96.573,3.427,0,0,0,0],[94.174,5.826,0,0,0,0],[90.095,9.905,0,0,0,0],[83.162,16.838,0,0,0,0],[80,20,0,0,0,0],[75,25,0,0,0,0],[68.75,31.25,0,0,0,0],[60.938,39.063,0,0,0,0],[51.172,48.828,0,0,0,0],[38.892,61.035,0.073,0,0,0],[23.585,76.294,0.121,0,0,0],[15,84.798,0.202,0,0,0],[15,84.664,0.336,0,0,0],[15,84.44,0.56,0,0,0],[15,84.067,0.933,0,0,0],[15,83.445,1.555,0,0,0],[15,82.408,2.592,0,0,0],[15,80.68,4.32,0,0,0],[15,77.8,7.2,0,0,0],[15,73,12,0,0,0],[15,65,20,0,0,0],[15,61,24,0,0,0],[15,56.2,28.8,0,0,0],[15,50.44,34.56,0,0,0],[15,43.528,41.472,0,0,0],[15,35.161,49.766,0.073,0,0],[15,25.159,59.72,0.121,0,0],[15,15,69.798,0.202,0,0],[15,15,69.664,0.336,0,0],[15,15,69.44,0.56,0,0],[15,15,69.067,0.933,0,0],[15,15,68.445,1.555,0,0],[15,15,67.408,2.592,0,0],[15,15,65.68,4.32,0,0],[15,15,62.8,7.2,0,0],[15,15,58,12,0,0],[15,15,50,20,0,0],[15,15,48.5,21.5,0,0],[15,15,46.888,23.113,0,0],[15,15,45.154,24.846,0,0],[15,15,43.291,26.709,0,0],[15,15,41.287,28.713,0,0],[15,15,39.061,30.866,0.073,0],[15,15,36.698,33.181,0.121,0],[15,15,34.129,35.67,0.202,0],[15,15,31.319,38.345,0.336,0],[15,15,28.219,41.221,0.56,0],[15,15,24.755,44.312,0.933,0],[15,15,20.809,47.636,1.555,0],[15,15,15,52.408,2.592,0],[15,15,15,50.68,4.32,0],[15,15,15,47.8,7.2,0],[15,15,15,43,12,0],[15,15,15,35,20,0],[15,15,15,34.26,20.74,0],[15,15,15,33.493,21.507,0],[15,15,15,32.697,22.303,0],[15,15,15,31.872,23.128,0],[15,15,15,30.943,23.984,0.073],[15,15,15,30.008,24.872,0.121],[15,15,15,29.007,25.792,0.202],[15,15,15,27.918,26.746,0.336],[15,15,15,26.704,27.736,0.56],[15,15,15,25.305,28.762,0.933],[15,15,15,23.619,29.826,1.555],[15,15,15,21.478,30.93,2.592],[15,15,15,18.606,32.074,4.32],[15,15,15,15,32.8,7.2],[15,15,15,15,28,12],[15,15,15,15,20,20],[15,15,15,15,19.74,20.26],[15,15,15,15,19.477,20.523],[15,15,15,15,19.21,20.79],[15,15,15,15,18.94,21.06],[15,15,15,15,18.666,21.334],[15,15,15,15,18.388,21.612],[15,15,15,15,18.107,21.893],[15,15,15,15,17.823,22.177],[15,15,15,15,17.535,22.465],[15,15,15,15,17.243,22.757],[15,15,15,15,16.947,23.053],[15,15,15,15,16.647,23.353],[15,15,15,15,16.343,23.657],[15,15,15,15,16.036,23.964],[15,15,15,15,15.724,24.276],[15,15,15,15,15.409,24.591],[15,15,15,15,15.089,24.911],[15,15,15,15,15,25]], trees=[{"names":["Forge Timer","Forge Upgrade Cost","Equipment Sell Price","Hammer Thief Hammer Bonus","Hammer Thief Coin Bonus","Auto Forge","Free Forge Chance","Max Offline Time","Coin Offline Reward","Hammer Offline Reward"],"nodes":[[0,[],1],[1,[],1],[2,[0,1],1],[3,[2],1],[4,[2],1],[5,[3,4],1],[6,[5],1],[7,[6],1],[8,[7],1],[9,[7],1],[0,[8],2],[1,[9],2],[2,[10,11],2],[3,[12],2],[4,[12],2],[5,[13,14],2],[6,[15],2],[7,[16],2],[8,[17],2],[9,[17],2],[0,[18],3],[1,[19],3],[2,[20,21],3],[3,[22],3],[4,[22],3],[5,[23,24],3],[6,[25],3],[7,[26],3],[8,[27],3],[9,[27],3],[0,[28],4],[1,[29],4],[2,[30,31],4],[3,[32],4],[4,[32],4],[5,[33,34],4],[6,[35],4],[7,[36],4],[8,[37],4],[9,[37],4],[0,[38],5],[1,[39],5],[2,[40,41],5],[3,[42],5],[4,[42],5],[5,[43,44],5],[6,[45],5],[7,[46],5],[8,[47],5],[9,[47],5],[0,[48],6],[1,[49],6],[2,[50,51],6],[3,[52],6],[4,[52],6],[8,[53],6],[9,[54],6]]},{"names":["Tech Research Timer","Skill Damage Mastery","Skill Passive Damage","Skill Passive Health","Tech Node Upgrade Cost","Pet Damage Mastery","Pet Health Mastery","Skill Summon Cost","Common Egg Timer","Rare Egg Timer","Epic Egg Timer","Legendary Egg Timer","Ultimate Egg Timer","Mythic Egg Timer","Extra Egg Chance","Ghost Town Skill Ticket Bonus","Zombie Rush Tech Potion Bonus","Heroic Egg Timer","Infinite Egg Timer","Eternal Egg Timer"],"nodes":[[0,[],1],[1,[0],1],[2,[1],1],[3,[1],1],[4,[2,3],1],[5,[4],1],[6,[4],1],[7,[5,6],1],[8,[7],1],[9,[7],1],[10,[8],1],[11,[9],1],[12,[10],1],[13,[11],1],[14,[12,13],1],[15,[14],1],[16,[14],1],[0,[15,16],2],[1,[17],2],[2,[18],2],[3,[18],2],[4,[19,20],2],[5,[21],2],[6,[21],2],[7,[22,23],2],[8,[24],2],[9,[24],2],[10,[25],2],[11,[26],2],[12,[27],2],[13,[28],2],[14,[29,30],2],[15,[31],2],[16,[31],2],[0,[32,33],3],[1,[34],3],[2,[35],3],[3,[35],3],[4,[36,37],3],[5,[38],3],[6,[38],3],[7,[39,40],3],[8,[41],3],[9,[41],3],[10,[42],3],[11,[43],3],[12,[44],3],[13,[45],3],[14,[46,47],3],[15,[48],3],[16,[48],3],[0,[49,50],4],[1,[51],4],[2,[52],4],[3,[52],4],[4,[53,54],4],[5,[55],4],[6,[55],4],[7,[56,57],4],[8,[58],4],[9,[58],4],[10,[59],4],[11,[60],4],[12,[61],4],[13,[62],4],[14,[63,64],4],[15,[65],4],[16,[65],4],[0,[66,67],5],[1,[68],5],[2,[69],5],[3,[69],5],[4,[70,71],5],[5,[72],5],[6,[72],5],[7,[73,74],5],[8,[75],5],[9,[75],5],[10,[76],5],[11,[77],5],[12,[78],5],[13,[79],5],[14,[80,81],5],[15,[82],5],[16,[82],5],[1,[83,84],6],[2,[85],6],[3,[85],6],[4,[86,87],6],[5,[88],6],[6,[88],6],[7,[89,90],6],[8,[91],6],[9,[91],6],[10,[92],6],[11,[93],6],[12,[94],6],[13,[95],6],[17,[96],6],[18,[97],6],[19,[98,99],6],[15,[100],6],[16,[100],6]]},{"names":["Weapon Mastery","Helmet Mastery","Glove Mastery","Body Mastery","Necklace Mastery","Shoe Mastery","Ring Mastery","Belt Mastery","Mount Damage Mastery","Mount Health Mastery","Weapon Level Up","Helmet Level Up","Glove Level Up","Body Level Up","Necklace Level Up","Shoe Level Up","Ring Level Up","Belt Level Up","Mount Summon Cost","Extra Mount Chance"],"nodes":[[0,[],1],[1,[],1],[2,[0],1],[3,[1],1],[4,[2],1],[5,[3],1],[6,[4],1],[7,[5],1],[8,[6,7],1],[9,[8],1],[10,[9],1],[11,[9],1],[12,[10],1],[13,[11],1],[14,[12],1],[15,[13],1],[16,[14],1],[17,[15],1],[18,[16,17],1],[19,[18],1],[0,[19],2],[1,[19],2],[2,[20],2],[3,[21],2],[4,[22],2],[5,[23],2],[6,[24],2],[7,[25],2],[8,[26,27],2],[9,[28],2],[10,[29],2],[11,[29],2],[12,[30],2],[13,[31],2],[14,[32],2],[15,[33],2],[16,[34],2],[17,[35],2],[18,[36,37],2],[19,[38],2],[0,[39],3],[1,[39],3],[2,[40],3],[3,[41],3],[4,[42],3],[5,[43],3],[6,[44],3],[7,[45],3],[8,[46,47],3],[9,[48],3],[10,[49],3],[11,[49],3],[12,[50],3],[13,[51],3],[14,[52],3],[15,[53],3],[16,[54],3],[17,[55],3],[18,[56,57],3],[19,[58],3],[0,[59],4],[1,[59],4],[2,[60],4],[3,[61],4],[4,[62],4],[5,[63],4],[6,[64],4],[7,[65],4],[8,[66,67],4],[9,[68],4],[10,[69],4],[11,[69],4],[12,[70],4],[13,[71],4],[14,[72],4],[15,[73],4],[16,[74],4],[17,[75],4],[18,[76,77],4],[19,[78],4],[0,[79],5],[1,[79],5],[2,[80],5],[3,[81],5],[4,[82],5],[5,[83],5],[6,[84],5],[7,[85],5],[8,[86,87],5],[9,[88],5],[10,[89],5],[11,[89],5],[12,[90],5],[13,[91],5],[14,[92],5],[15,[93],5],[16,[94],5],[17,[95],5],[18,[96,97],5],[19,[98],5],[0,[99],6],[1,[99],6],[2,[100],6],[3,[101],6],[4,[102],6],[5,[103],6],[6,[104],6],[7,[105],6],[8,[106,107],6],[9,[108],6],[18,[109],6]]}];
 const trinity={name:'Trinity',d:12700,h:0,stats:{rg:1.33,as:15.9}};
-const nowOpts={kind:'me',extra:20,dmg:29e6,hp:99.9e6,weight:50,te:15,tp:12,uptime:80,usable:55,fifth:60,enemy:5,skills:[]};
-const sum=(g,k)=>g.reduce((a,t)=>a+t[k],0);
-const change=(b,a)=>a?b/a-1:b?Infinity:0;
-function anchor(gear,o){
- const s=stats(gear);
- return {d:o.dmg/(1+s.d/100)/(1+s[o.kind]/100)-sum(gear,'d'),h:o.hp/(1+s.h/100)-sum(gear,'h')};
-}
-function build(gear,o,base,kind=o.kind,skills=o.skills){
- const s=stats(gear),d=Math.max(1,base.d+sum(gear,'d'))*(1+s.d/100)*(1+s[kind]/100),h=Math.max(1,base.h+sum(gear,'h'))*(1+s.h/100);
- const cc=chance(s.cc),dc=chance(s.dc),interval=speed(s.as),crit=1+cc*(s.cd+o.extra)/100,open=1-((1-cc)*(1-dc*cc))**3;
- const rate=crit*(1+dc)*(1+o.fifth/500)/interval;
- const ss=(1+s.sd/100),sd=ss*(1+s.d/100)*1e6,sh=ss*(1+s.h/100)*1e6;
- function fight(arena){
-  const t=arena?o.tp:o.te,block=arena?1-o.enemy/100:1;
-  let buff=0,boost=0,sk=0;
-  for(const k of skills){
-   const cycle=k.dur+k.cd*Math.max(.01,1-s.sc/100);
-   const cycles=Math.floor(t/cycle),left=t-cycles*cycle,casts=cycles+(left>1e-8?1:0);
-   const active=(cycles*k.dur+Math.min(k.dur,left))/t;
-   if(k.dur&&k.hits===0)buff+=sd*k.damage*active;
-   else sk+=sd*k.damage*(k.dur?k.hits*active/k.dur:casts/t);
-   boost+=sh*k.life*(k.dur?active:casts);
-  }
-  const weapon=(d+buff)*rate*o.uptime/100*block;
-  const ls=weapon*s.ls/100,rg=Math.floor(t)*h*s.rg/100/t;
-  const healing=ls+rg,health=(h*(arena?6:1)+boost)/Math.max(.01,1-s.bl/100);
-  const sustain=health+healing*t*o.usable/100/Math.max(.01,1-s.bl/100);
-  const dps=weapon+sk,attackWeight=arena?.55:.60;
-  const score=Math.pow(Math.max(1,dps),attackWeight)*Math.pow(sustain,1-attackWeight);
-  return {score,dps,weapon,sk,health,sustain,healing,ls,rg}
- }
- const e=fight(false),p=fight(true),w=o.weight/100;
- return {s,d,h,e,p,interval,open,score:e.score**(1-w)*p.score**w}
-}
-function compare(gear,slot,item,opt,kind=opt.kind){
- const base=anchor(gear,opt),next=gear.slice();next[slot]=item;
- const a=build(gear,opt,base),b=build(next,opt,base,kind);
- return {a,b,pre:a.s,post:b.s,dps:change(b.e.dps,a.e.dps),ehp:change(b.e.health,a.e.health),heal:change(b.e.healing,a.e.healing),pve:change(b.e.score,a.e.score),pvp:change(b.p.score,a.p.score),total:change(b.score,a.score)}
-}
+const nowOpts={kind:'me',extra:20,dmg:31.2e6,hp:95.6e6,weight:50,te:15,tp:12,uptime:80,usable:55,fifth:60,enemy:5,skills:[],profile:'balanced',customAttack:60};
+const sum=(g,k)=>g.reduce((a,t)=>a+((t&&t[k])||0),0);
+const change=E.change,anchor=E.anchor;
+const build=(gear,o,base,kind=o.kind,skills=o.skills)=>E.evaluate(gear,o,base,kind,skills);
+const compare=(gear,slot,item,opt,kind=opt.kind)=>E.compareSwap(gear,slot,item,opt,kind);
 function verdict(gain){return gain>0.000001?'BYTT':'SELG'}
 function forecast(gear,opt){
  const base=anchor(gear,opt),a=build(gear,opt,base);
@@ -142,26 +107,12 @@ function forecast(gear,opt){
  return [k,change(build(gear.concat(extra),opt,base).score,a.score)]
  }).sort((a,b)=>b[1]-a[1])
 }
-function* triples(all){
- for(let i=0;i<all.length-2;i++)for(let j=i+1;j<all.length-1;j++)for(let k=j+1;k<all.length;k++) yield [all[i],all[j],all[k]]
-}
-function optimize(g,o,pool,skills,base=anchor(g,o),kind=o.kind){
- const pets=g.slice(9).concat(pool.filter(z=>z.role==='pet')),mounts=[g[8],...pool.filter(z=>z.role==='mount')],sets=[[]];
- const best={value:-1,count:0};
- for(const mount of mounts)for(const trio of triples(pets)){
-  const gear=[...g.slice(0,8),mount,...trio];
-  for(const active of sets){
-   const score=build(gear,o,base,kind,active);
-   best.count++;
-   if(score.score>best.value){best.value=score.score;best.gear=gear;best.skills=active;best.score=score}
-  }
- }
- return best
-}
+function optimize(g,o,pool,skills,base=anchor(g,o),kind=o.kind){return E.optimizeTeam(g,pool,o,base,kind)}
 const rarities=['Common','Rare','Epic','Legendary','Ultimate','Mythic'],hours=[.5,2,4,8,16,32],xp=[100,500,7000,150000,750000,1600000],petBase=[100,500,15000,150000,750000,1600000];
 const examples=[
- {name:'Genie · Lv. 44',role:'pet',d:1390000,h:34100000,stats:{as:24.4,h:3.66}},
- {name:'Spectral Tiger · Lv. 1',role:'pet',d:2730000,h:7420000,stats:{rg:1.52,d:10.1}}
+ {id:'ex_genie44',kind:'pet',role:'pet',name:'Genie',species:'Genie',rarity:'Mythic',level:44,d:1390000,h:34100000,stats:{as:24.4,h:3.66}},
+ {id:'ex_dragon46',kind:'mount',role:'mount',name:'Mini Dragon',species:'Mini Dragon',rarity:'Ultimate',level:46,d:5130000,h:41000000,stats:{me:4.73,d:2.24}},
+ {id:'ex_dragon1',kind:'mount',role:'mount',name:'Mini Dragon',species:'Mini Dragon',rarity:'Ultimate',level:1,d:3920000,h:31300000,stats:{cc:11.4,sd:18.4}}
 ];
 const initialEgg=()=>({lv:86,progress:5,shells:17,slots:3,free:0,bonus:12,timer:0,stock:[0,0,4,49,28,0],done:[0,0,0,0,0,2],asc:0});
 function projection(z){
@@ -294,7 +245,34 @@ const key='forge.local.v2';
 firstLevels[1][7]=5;
 const fresh=()=>({gear:structuredClone(seed),opt:structuredClone(nowOpts),history:[],pool:structuredClone(examples),egg:initialEgg(),mount:{ml:78,mp:7,keys:268,price:49},tech:{balance:15400,levels:trees.map((t,b)=>t.nodes.map((_,j)=>firstLevels[b][j]||0)),goal:'auto',forge:6,known:[true,true,true]}});
 let data=fresh(),page=0,region=null,snap=null,petPick=null;
-try{const d=JSON.parse(localStorage.getItem(key));if(d?.gear?.length===12&&d.opt.hp>0&&d.tech&&d.egg)data=d;else{const old=JSON.parse(localStorage.getItem('forge.local.v1'));if(old?.gear?.length===12){data.gear=old.gear;Object.assign(data.opt,old.opt)}}}catch{}
+try{
+ const raw=localStorage.getItem(key),d=JSON.parse(raw);
+ if(d?.gear?.length===12&&d.opt.hp>0&&d.tech&&d.egg){
+  if(!d.schema&&!localStorage.getItem(key+'.backup'))localStorage.setItem(key+'.backup',raw);// keep the pre-v4 profile untouched
+  data=d;
+ }else{const old=JSON.parse(localStorage.getItem('forge.local.v1'));if(old?.gear?.length===12){data.gear=old.gear;Object.assign(data.opt,old.opt)}}
+}catch{}
+// Mastery from the Tech Tree, used to read levels from shown values (verified 14/16 % pets, 12/12 % mounts).
+function masteryPct(kind){
+ if(!data?.tech)return null;
+ return kind==='mount'?{d:2*nodeTotal(2,'Mount Damage Mastery'),h:2*nodeTotal(2,'Mount Health Mastery')}:{d:2*nodeTotal(1,'Pet Damage Mastery'),h:2*nodeTotal(1,'Pet Health Mastery')};
+}
+// Give older entries an id, kind, species and level. Never changes the numbers.
+function migrate(){
+ Inv.ensure(data);
+ const known=seed.concat(examples);
+ for(const a of Inv.all(data)){
+  if(a.kind==='gear')continue;
+  const k=known.find(z=>z.kind===a.kind&&Inv.statSignature(z)===Inv.statSignature(a));
+  if(k){a.name=a.name&&!/^(Pet|Mount) /.test(a.name)?a.name.replace(/ · Lv\. ?\d+$/,''):k.name;a.species??=k.species||k.name;a.rarity??=k.rarity;a.level??=k.level}
+  const lv=/Lv\. ?(\d+)/.exec(a.name||'');if(lv&&!a.level)a.level=+lv[1];
+  a.name=(a.name||'').replace(/ · Lv\. ?\d+$/,'');
+  const cat=a.kind==='mount'?GD.MOUNTS:GD.PETS,sp=cat[a.species]||cat[a.name];
+  if(sp){a.species=sp.name;a.rarity??=sp.rarity}
+  if(!a.level&&a.species){const r=E.inferLevel(a.kind,a.species,a.d,a.h,masteryPct(a.kind));if(r&&r.candidates.length===1)a.level=r.level}
+ }
+ data.opt.profile??='balanced';data.opt.customAttack??=60;data.log??=[];
+}
 const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const row=(name,value)=>'<div class="line"><span>'+name+'</span><b>'+value+'</b></div>';
 const note=v=>'<div class="note">'+v+'</div>';
@@ -305,18 +283,26 @@ if(!data.v3){
  data.v3=true;
 }
 data.egg.done??=[0,0,0,0,0,2];
-data.opt.weight=50;let manualSlot=null,unhatched=false;
-let pair=null,back=null,stream=null,epoch=0,timer=null,last=null,locked=false,editing=false,mode='Eksempel fra bildet ditt',busy=false;
+data.opt.weight=50;migrate();let manualSlot=null,unhatched=false;
+let miniView=null,lastGear=null,pair=null,undoStack=[],stream=null,epoch=0,timer=null,last=null,locked=false,editing=false,mode='Eksempel fra bildet ditt',busy=false;
 const txt=(id,val)=>$(id).textContent=val;
 function status(s,c='up'){txt('state',s);$('state').className=c}
 function save(){
  try{localStorage.setItem(key,JSON.stringify(data));txt('persist','Profil lagret lokalt i denne nettleseren.')}
  catch{txt('persist','Lagring er av. Profilen gjelder bare denne økten.')}
 }
-function record(){back=structuredClone(data);$('undo').disabled=false}
-function apply(i,n,kind=data.opt.kind){
- const {b}=compare(data.gear,i,n,data.opt,kind);
- data.opt.dmg=b.d;data.opt.hp=b.h;data.opt.kind=kind;data.gear[i]=n;
+function record(){undoStack.push(structuredClone(data));if(undoStack.length>25)undoStack.shift();syncUndo()}
+function syncUndo(){for(const id of ['undo','undo2'])if($(id))$(id).disabled=!undoStack.length}
+// Confirmed changes only. Recommendations are never written here.
+function logChange(type,text){data.log.unshift({ts:new Date().toISOString(),type,text});if(data.log.length>300)data.log.length=300}
+// The only place an equipped slot changes. Totals follow the model so the next advice uses the new build.
+function apply(i,n,kind=data.opt.kind,why='bekreftet i spillet'){
+ const {b}=compare(data.gear,i,n,data.opt,kind),old=data.gear[i];
+ data.opt.dmg=b.d;data.opt.hp=b.h;data.opt.kind=kind;
+ const neo=Inv.normalizeItem({...n,hypothetical:undefined},Inv.kindForSlot(i));delete neo.hypothetical;
+ if(old&&old.id===neo.id&&!match(old,neo))neo.id=Inv.uid();
+ data.gear[i]=neo;
+ logChange('swap',slots[i]+': '+(old?.name||'tom')+' → '+(neo.name||'nytt kort')+(neo.level?' Lv '+neo.level:'')+' ('+why+')');
 }
 function lines(a){return Object.entries(a.stats).map(([k,v])=>'+'+fmt(v)+' % '+labels[k])}
 function profile(){
@@ -376,9 +362,10 @@ function showPair(i,b,log=false,kind=data.opt.kind){
   const lineup=(r.total>0?after:current).gear.slice(8);
   teamNote=note('Beste lag med '+(r.total>.000001?'nytt':'nåværende')+' kort · '+lineup.map(t=>esc(t.name)+' ('+unit(t.d)+')').join(' / ')+'. Samlet råd forutsetter beste lag på hver side. Med samme lag som nå er endringen '+pct(direct)+'. Tallene nedenfor for skade og helse gjelder det aktive laget.');
  }
- const call=verdict(r.total);
+ const call=verdict(r.total);lastGear=r;
  $('equip').className=call==='BYTT'?'primary':'';
  $('result').innerHTML='<div role="status" class="hero '+(call==='BYTT'?'swap':'sellhero')+'">'+call+'</div>'+
+ '<p class="sumline">DPS <b class="'+sign(r.dps)+'">'+pct(r.dps)+'</b> · Health <b class="'+sign(r.health)+'">'+pct(r.health)+'</b> · Samlet <b class="'+sign(r.total)+'">'+pct(r.total)+'</b> · '+esc((E.PROFILES[data.opt.profile]||E.PROFILES.balanced).label)+'</p>'+
  (i===5?'<label>Nytt våpen <select id="weapon"><option value="me">Melee</option><option value="ra">Ranged</option></select></label><p>Bekreft typen før du følger rådet. Bytte mellom typene er et estimat.</p>':'')+
  '<details><summary>Vis beregning</summary>'+row('Samlet endring',pct(r.total))+teamNote+'<div class="split">'+tile(a,'I bruk')+tile(b,b.name==='Trinity'?'Trinity':'Nytt')+'</div><div class="metrics">'+[[r.dps,'PvE-skade/s'],[r.ehp,'Effektiv helse'],[r.heal,'Heling/s inkl. regen']].map(([v,n])=>'<div><small>'+n+'</small><strong class="'+sign(v)+'">'+pct(v)+'</strong></div>').join('')+'</div>'+
  '<div class="split">'+[['PvE',r.pve,r.a.e,r.b.e],['PvP',r.pvp,r.a.p,r.b.p]].map(([name,v,a,b])=>'<div class="tile"><span class="cap gold">'+name+'</span><strong>'+pct(v)+'</strong><div>Heling/s '+unit(a.healing)+' → '+unit(b.healing)+'</div></div>').join('')+'</div>'+
@@ -387,6 +374,7 @@ function showPair(i,b,log=false,kind=data.opt.kind){
  '<p class="hint">Poengsummen veier skade mot helse, blokk og nyttig heling. Skills er utelatt. '+(Math.abs(r.total)<.01?'Liten forskjell. Avrunding og kampforløp kan snu resultatet. ':'')+'Trykk kun på profilknappen under hvis du faktisk byttet.</p></details>';
  if(i===5){$('weapon').value=kind;$('weapon').onchange=()=>{const n=$('weapon').value;showPair(i,b,false,n);if(data.history[0]&&match(data.history[0].item,b)){data.history[0].kind=n;save()}}}
  if(log){
+ setTimeout(()=>autoAct('gear',call,r.total),30);
  data.history.unshift({slot:i,item:b,kind,when:new Date().toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),gain:r.total,call});
  data.history=data.history.slice(0,100);historyList();save();syncOptions();
  if($('voice').checked&&window.speechSynthesis){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(call.toLowerCase()+'.');u.lang='nb-NO';const local=speechSynthesis.getVoices().find(v=>v.localService&&/^(nb|no)/.test(v.lang));if(local){u.voice=local;speechSynthesis.speak(u)}else status('Lest. Ingen lokal norsk stemme funnet.','gold')}
@@ -397,7 +385,8 @@ $('manualgo').onclick=()=>{editing=true;manualSlot=+$('manualslot').value;const 
 $('edit').onclick=()=>{editing=!editing;$('editpair').hidden=!editing;if(editing){editor('left',data.gear[pair.i]);editor('right',pair.b)}};
 $('recalc').onclick=()=>{let a=values('left'),b=values('right');if(!a||!b)return;const j=pair?pair.i:manualSlot;if(!match(a,data.gear[j])){record();apply(j,a);profile()}mode='Rettet';$('manual').hidden=true;showPair(j,b,true)};
 $('equip').onclick=()=>{if(!pair)return;record();apply(pair.i,pair.b,pair.kind);profile();clearPair('Byttet er lagret i profilen. Venter på neste kort.');status('Profil oppdatert')};
-$('undo').onclick=()=>{if(!back)return;data=back;back=null;$('undo').disabled=true;profile();forgetAnimal();clearPair('Profilendringen er angret.');last=null;renderPage()};
+function undo(){if(!undoStack.length)return;const log=data.log;data=undoStack.pop();data.log=log;logChange('undo','Angret siste endring');syncUndo();profile();forgetAnimal();clearPair('Endringen er angret.');last=null;renderPage()}
+$('undo').onclick=undo;
 $('settings').onclick=()=>{let dmg=num($('dmg').value)*1e6,hp=num($('hp').value)*1e6;if(!(dmg>0&&hp>0&&Number.isFinite(dmg+hp)))return alert('Kontroller totalene.');record();data.opt={...data.opt,kind:$('kind').value,extra:+$('extra').value,dmg,hp};profile();if(pair)showPair(pair.i,pair.b)};
 $('clear').onclick=()=>{data.history=[];historyList();save();syncOptions()};
 $('reset').onclick=()=>{if(confirm('Tilbakestille alle profiler og valg til startbildene?')){record();data=fresh();profile();mode='Direkte';clearPair('Vis et kort i spillet.');last=null;renderPage()}};
@@ -418,10 +407,13 @@ function receive({old,neo,raw},crops){
  }
  status('Kort lest · '+new Date().toLocaleTimeString('nb-NO'));showPair(i,neo,true)
 }
+// Live: a forge comparison (Sell + Equip) or a pet/mount detail card, whichever is on screen.
 async function scan(frame,live){
- if(busy||editing)return;if(page!==0)return scanOther(frame,live);
+ if(busy||editing)return;if(page===2)return scanOther(frame,live);if(page!==0)return;
  let box=locate(frame);
- if(!box){last=null;if(live){status('Venter på Sell og Equip','gold');if(pair){txt('tag','Forrige kort');$('result').hidden=true}}else{clearPair('Vis hele sammenligningen med begge knappene.');status('Fant ikke kortet','gold')}return}
+ if(!box){if(pair&&live){txt('tag','Forrige kort');$('result').hidden=true}if(liveKind==='gear')last=null;return scanOther(frame,live)}
+ if(liveKind!=='gear')last=null;
+ showLive('gear');forgeBox={box,w:frame.width,h:frame.height};
  let crops=[crop(frame,box,false,1),crop(frame,box,true,1)],hash=fingerprint(crops);
  if(live&&sameFrame(hash,last))return;
  last=hash;const id=epoch;busy=true;mode=live?'Direkte':'Fra fil';
@@ -439,11 +431,11 @@ function frameNow(){
  let a=canvas(v.videoWidth,v.videoHeight);ctx(a).drawImage(v,0,0);return a
 }
 function stop(){
- if(page===1||page===2){forgetAnimal();snap=null;region=null;manual=false;startPoint=null;$('viewer').hidden=true;txt('readmsg','Velg spillvindu eller åpne et bilde av kortet.')}
+ if(page===0||page===2){forgetAnimal();snap=null;region=null;manual=false;startPoint=null;$('viewer').hidden=true;txt('readmsg','Velg spillvindu eller åpne et bilde av kortet.')}
  epoch++;clearInterval(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('vid').srcObject=null;last=null;editing=false;
  $('start').hidden=false;$('refresh').hidden=$('stop').hidden=true;status('Deling stoppet','gold');if(pair){txt('tag','Forrige kort');$('result').hidden=true};if(window.speechSynthesis)speechSynthesis.cancel()
 }
-async function tick(){if(!stream||busy||editing||locked||page===3||((page===1||page===2)&&$('entry').open))return;const frame=frameNow();if(frame)await scan(frame,true)}
+async function tick(){if(!stream||busy||editing||locked||page===1||page===3||$('entry').open)return;const frame=frameNow();if(frame)await scan(frame,true)}
 const cfg=['te','tp','usable','uptime','enemy','fifth'];
 function syncOptions(){
  $('mix').value=data.opt.weight;txt('ratio',data.opt.weight+' %');
@@ -451,15 +443,25 @@ function syncOptions(){
 }
 function getNum(k,lo,hi,integer=true){let n=num($(k).value);return Math.min(hi,Math.max(lo,Number.isFinite(n)?(integer?Math.round(n):n):lo))}
 function recompute(){
- profile();if(pair)showPair(pair.i,pair.b,false,pair.kind);if(page===1||page===2){if(petPick)ratePet(petPick.a);if(page===1)combo()}if(page===2)eggs();if(page===3)tech()
+ profile();if(pair)showPair(pair.i,pair.b,false,pair.kind);if(petPick)ratePet(petPick.a);if(page===1){combo();invView()}if(page===2)eggs();if(page===3)tech()
 }
 $('adjust').onclick=()=>{record();for(let k of cfg)data.opt[k]=getNum(k,+$(k).min,+$(k).max);recompute()};
 $('mix').oninput=()=>txt('ratio',$('mix').value+' %');$('mix').onchange=()=>{record();data.opt.weight=+$('mix').value;recompute()};
+let liveKind='gear',forgeBox=null;
+// Live shows either the forge comparison or the pet/mount card, never both.
+function showLive(kind){
+ liveKind=kind;
+ if(page!==0)return;
+ $('page0').hidden=kind!=='gear';$('capture').hidden=kind!=='animal';
+}
 function renderPage(){
  for(let i=0;i<4;i++){$('tab'+i).className=i===page?'active':'';$('page'+i).hidden=i!==page}
  $('team').hidden=page!==1;$('eggNav').hidden=page!==2;
- $('capture').hidden=page!==1&&page!==2;$('role').hidden=page===2;
- if(page===1){poolView();mountView();combo();txt('ctitle','Vurder kort')}
+ $('capture').hidden=!(page===2||(page===0&&liveKind==='animal'));
+ if(page===0)$('page0').hidden=liveKind!=='gear';
+ $('role').hidden=page===2;
+ if(page===0)txt('ctitle','Pet eller mount');
+ if(page===1){poolView();mountView();combo();invView()}
  if(page===2){$('role').value='pet';txt('ctitle','Vurder klekket pet');eggs()}
  if(page===3)tech();
 }
@@ -467,12 +469,12 @@ for(let i=0;i<4;i++)$('tab'+i).onclick=()=>{
  if(i===page)return;
  page=i;epoch++;last=null;editing=false;locked=false;
  if(i===0&&pair){showPair(pair.i,pair.b,false,pair.kind);if(stream){txt('tag','Forrige kort');$('result').hidden=true}}
- else if(i===0)clearPair('Vis det neste kortet.');
+ else if(i===0)clearPair('Vis et kort i spillet: forge-sammenligning, pet eller mount.');
  region=null;snap=null;manual=false;startPoint=null;forgetAnimal();$('viewer').hidden=true;$('entry').open=false;
  txt('readmsg','Vis et åpent detaljkort i spillvinduet eller velg «Åpne bilde».');
  if(i===2)unhatched=false;
  renderPage();
- if(stream){status(['Venter på kort','Vis pet eller mount','Vis et åpent pet-kort','Avlesning satt på pause under forskning'][page],'gold');tick()}
+ if(stream){status(['Venter på kort','Inventar · avlesning på pause','Vis et åpent pet-kort','Tech Tree · avlesning på pause'][page],'gold');tick()}
 };
 function eggTab(next){
  unhatched=next;
@@ -483,41 +485,88 @@ $('tabDone').onclick=()=>eggTab(false);$('tabStock').onclick=()=>eggTab(true);
 function combo(){
  const {gear:g,opt:o,pool}=data;
  const found=optimize(g,o,pool,[]),before=build(g,o,anchor(g,o)),gain=change(found.value,before.score);
- const swaps=found.gear.slice(8).filter(a=>!g.includes(a));
- $('combo').innerHTML='<div class="tile"><div class="cap">'+fmt(found.count)+' kombinasjoner testet</div><strong>'+(swaps.length?'Bytt lag · '+pct(gain):'Behold laget')+'</strong>'+found.gear.slice(8).map((a,i)=>row(i?'Pet '+i:'Mount',esc(a.name)+(swaps.includes(a)?' · ny':''))).join('')+'</div>'+(!pool.length?'<p>Foreløpig er bare de aktive kortene registrert. Prøv Genie på nivå 44 og dragen på nivå 46 først.</p>':row('PvE / PvP',pct(change(found.score.e.score,before.e.score))+' / '+pct(change(found.score.p.score,before.p.score))));
+ const swaps=found.gear.slice(8).filter(a=>a&&!g.includes(a));
+ $('combo').innerHTML='<div class="tile"><div class="cap">'+fmt(found.count)+' kombinasjoner testet</div><strong>'+(swaps.length?'Bytt lag · '+pct(gain):'Behold laget')+'</strong>'+found.gear.slice(8).map((a,i)=>row(i?'Pet '+i:'Mount',esc(a?.name||'–')+' '+lvTxt(a)+(swaps.includes(a)?' · ny':''))).join('')+'</div>'+(!pool.length?'<p>Foreløpig er bare de aktive kortene registrert. Prøv Genie på nivå 44 og dragen på nivå 46 først.</p>':row('PvE / PvP',pct(change(found.score.e.score,before.e.score))+' / '+pct(change(found.score.p.score,before.p.score))));
  $('commit').hidden=!swaps.length;
- $('commit').onclick=()=>{record();const spare=g.slice(8).map((a,i)=>({a,role:i?'pet':'mount'})).concat(pool.map(a=>({a,role:a.role}))).filter(t=>!found.gear.includes(t.a));data.pool=spare.map(t=>({...t.a,role:t.role}));data.gear=found.gear;data.opt.dmg=found.score.d;data.opt.hp=found.score.h;afterPet()};
+ $('commit').onclick=()=>{record();const spare=g.slice(8).concat(pool).filter(t=>t&&!found.gear.includes(t));data.pool=spare.map(t=>({...t}));data.gear=found.gear.map(t=>t&&{...t});data.opt.dmg=found.score.d;data.opt.hp=found.score.h;logChange('swap','Byttet til beste lag: '+found.gear.slice(8).map(t=>t?.name).join(', '));afterPet()};
 }
 $('best').onclick=combo;
 function poolView(){
- $('pool').replaceChildren();
- for(let [i,a] of data.gear.slice(8).concat(data.pool).entries()){
- const div=document.createElement('div'),span=document.createElement('span');div.className='minirow';span.innerHTML='<b>'+esc(a.name)+'</b><small>'+(i<4?'I bruk':a.role==='pet'?'Pet':'Mount')+' · '+unit(a.d)+' / '+unit(a.h)+'</small><small>'+esc(lines(a).join(' · '))+'</small>';div.append(span);
- if(i>=4){const btn=document.createElement('button');btn.textContent='Fjern';btn.onclick=()=>{record();data.pool.splice(i-4,1);save();combo();poolView()};div.append(btn)}
+ if(!$('pool'))return;$('pool').replaceChildren();
+ for(let [i,a] of data.gear.slice(8).concat(data.pool).entries()){if(!a)continue;
+ const div=document.createElement('div'),span=document.createElement('span');div.className='minirow';span.innerHTML='<b>'+esc(a.name)+' · '+lvTxt(a)+'</b><small>'+(i<4?'I bruk':a.kind==='pet'?'Pet':'Mount')+' · '+unit(a.d)+' / '+unit(a.h)+'</small><small>'+esc(lines(a).join(' · '))+'</small>';div.append(span);
+ if(i>=4){const btn=document.createElement('button');btn.textContent='Fjern';btn.onclick=()=>{record();const it=data.pool.splice(i-4,1)[0];logChange('remove','Fjernet '+it.name+' '+lvTxt(it));save();combo();poolView();invView()};div.append(btn)}
  $('pool').append(div)
  }
 }
-function afterPet(){forgetAnimal();if(page===2)eggs();$('acceptpet').hidden=true;txt('animalout','Lagret i profilen.');profile();poolView();combo();clearPair('Laget er oppdatert. Åpne et utstyrskort.')}
+function afterPet(){forgetAnimal();if(page===2)eggs();txt('animalout','Lagret i inventaret.');profile();poolView();combo();invView()}
 function getAnimal(){const a=values('animal');if(!a||!a.d||!a.h){if(a)alert('Fyll inn både Damage og Health.');return null}
- a.role=page===2?'pet':$('role').value;a.name=$('nickname').value.trim()||((a.role==='pet'?'Pet ':'Mount ')+unit(a.d)+' / '+unit(a.h));return a}
+ a.kind=a.role=page===2?'pet':$('role').value;
+ const nm=$('nickname').value.trim(),cat=a.kind==='mount'?GD.MOUNTS:GD.PETS,hit=CP.closest(nm,Object.keys(cat));
+ a.name=hit&&hit.score>.8?hit.value:nm||((a.kind==='pet'?'Pet ':'Mount ')+unit(a.d)+' / '+unit(a.h));
+ if(hit&&hit.score>.8){a.species=hit.value;a.rarity=cat[hit.value].rarity}
+ const lv=Math.round(num($('alevel').value));if(lv>=1&&lv<=150)a.level=lv;
+ else if(a.species){const r=E.inferLevel(a.kind,a.species,a.d,a.h,masteryPct(a.kind));if(r&&r.candidates.length===1){a.level=r.level;a.levelInferred=true}}
+ if(petPick&&match(a,petPick.a)){a.id=petPick.a.id;a.conf=petPick.a.conf}
+ return a}
+const pctOrDash=v=>v==null||!isFinite(v)?'–':pct(v);
+const lvTxt=a=>a?.level?'Lv '+a.level+(a.levelInferred?'*':''):'Lv ?';
 function ratePet(a){
  if(!a)return;
- const indices=a.role==='mount'?[8]:[9,10,11],list=indices.map(i=>({i,r:compare(data.gear,i,a,data.opt)})).sort((a,b)=>b.r.total-a.r.total),{i,r}=list[0];
- petPick={i,a};const known=indices.some(k=>match(a,data.gear[k])),use=r.total>.000001&&!known;
- const result=known?'I BRUK':use?'BYTT':'SELG';
- $('animalout').innerHTML='<div class="petResult '+(known?'':use?'swap':'sellhero')+'"><b>'+result+'</b><span>'+esc(a.name)+(known?'':use?'<br>Erstatt '+esc(data.gear[i].name):'<br>Behold laget du bruker')+'</span></div>'+
- (!known?'<details><summary>Hvorfor?</summary>'+list.map(({i,r})=>row('Erstatt '+esc(data.gear[i].name),pct(r.total))).join('')+note('Beste plass gir '+pct(r.pve)+' i PvE og '+pct(r.pvp)+' i PvP. Hver teller 50 %. SELG betyr at kortet ikke forbedrer det aktive laget. Sjekk samlingen før du bruker det til XP.')+'</details>':'');
- $('petactions').hidden=known;$('acceptpet').hidden=!use;$('acceptpet').textContent='Jeg byttet ut '+data.gear[i].name;
- $('addpet').hidden=inPool(a)>=0;
+ a.kind=a.kind||a.role;
+ const known=Inv.recognise(data,a);
+ if(known&&!a.id)a.id=known.id;
+ const target=Math.round(num($('cmpLevel').value));
+ const r=E.analyzeCompanion(data.gear,a,data.opt,{owned:data.pool,targetLevel:target>=1&&target<=150?target:null});
+ petPick={a,r,i:r.best?.slot};
+ data.pending={ts:Date.now(),verdict:r.verdict,candidate:structuredClone(a),slot:r.best?.slot??null};// recommendation only
+ const lowConf=a.conf!=null&&a.conf<.6,verdictShown=lowConf&&r.verdict!=='I BRUK'?'USIKKER':r.verdict;
+ const best=r.best,inc=best?.incumbent,pot=best?.potential,now=best?.now,cls=verdictShown==='BYTT'?'swap':verdictShown==='SELG'?'sellhero':'';
+ const head='<div class="petResult '+cls+'"><b>'+verdictShown+'</b><span>'+esc(a.name)+' · '+lvTxt(a)+
+  (verdictShown==='BYTT'?'<br>Erstatt '+esc(inc?.name||'tom plass')+' · '+lvTxt(inc):verdictShown==='SELG'?'<br>Behold laget':verdictShown==='I BRUK'?'':'<br>Kontroller tallene')+'</span></div>';
+ let body='';
+ if(r.verdict!=='I BRUK'&&best){
+  body+='<div class="metrics">'+[[pot?.dps,'DPS'],[pot?.health,'Health'],[pot?.total,'Samlet']].map(([v,n])=>'<div><small>'+n+(best.cmpLevel?' ved Lv '+best.cmpLevel:'')+'</small><strong class="'+sign(v??0)+'">'+pctOrDash(v)+'</strong></div>').join('')+'</div>';
+  body+=row('Akkurat nå (faktiske level)',pctOrDash(now.total)+' samlet · '+pctOrDash(now.dps)+' DPS · '+pctOrDash(now.health)+' Health');
+  if(r.merge)body+=note('<b>Slå sammen:</b> bruk '+esc(r.merge.fodder.name)+' '+lvTxt(r.merge.fodder)+' som XP i '+esc(r.merge.into.name)+' '+lvTxt(r.merge.into)+' → ca. Lv '+r.merge.level+'. Gir '+pct(r.merge.delta.total)+' samlet. XP-tabellen er et estimat.')+'<div class="actions"><button id="mergeDone">Jeg slo sammen i spillet</button></div>';
+  if(r.team&&r.team.gain>1e-6)body+=note('Beste lag med alt du eier: '+r.team.after.gear.slice(8).map(t=>esc(t?.name||'–')+' '+lvTxt(t)).join(' / ')+' ('+pct(r.team.gain)+' mot beste lag uten dette kortet).');
+  body+='<details><summary>Hvorfor?</summary>'+r.options.map(o=>row('Erstatt '+esc(o.incumbent?.name||'tom')+' '+lvTxt(o.incumbent),'nå '+pctOrDash(o.now.total)+' · likt level '+pctOrDash(o.potential?.total))).join('')+
+   note(r.reasons.join(' ')+' Profil: '+r.profile+'. Level merket * er beregnet fra tallene og Tech Tree.'+(a.conf!=null?' Avlesning: '+fmt(100*a.conf,0)+' % sikker.':''))+'</details>';
+ }
+ if(lowConf)body=note('Avlesningen er usikker ('+fmt(100*a.conf,0)+' %). Kontroller tallene under «Rett tall» før du følger rådet.')+body;
+ $('animalout').innerHTML=head+body;
+ if($('mergeDone'))$('mergeDone').onclick=()=>confirmMerge(r.merge);
+ $('petactions').hidden=r.verdict==='I BRUK';$('acceptpet').hidden=r.verdict!=='BYTT';
+ $('acceptpet').textContent='Jeg byttet ut '+(inc?.name||'')+' i spillet';
+ $('addpet').hidden=!!known;
  if(page===2)eggTab(false);
- if(!known&&$('voice').checked&&window.speechSynthesis){const v=speechSynthesis.getVoices().find(v=>v.localService&&/^(nb|no)/.test(v.lang));if(v){speechSynthesis.cancel();let msg=new SpeechSynthesisUtterance(result.toLowerCase());msg.voice=v;msg.lang='nb-NO';speechSynthesis.speak(msg)}}
+ syncMini();
+ if(r.verdict!=='I BRUK'&&$('voice').checked&&window.speechSynthesis){const v=speechSynthesis.getVoices().find(v=>v.localService&&/^(nb|no)/.test(v.lang));if(v){speechSynthesis.cancel();let msg=new SpeechSynthesisUtterance(verdictShown.toLowerCase());msg.voice=v;msg.lang='nb-NO';speechSynthesis.speak(msg)}}
 }
-function inPool(a){return data.pool.findIndex(z=>z.role===a.role&&match(a,z))}
-$('acceptpet').onclick=()=>{if(!petPick)return;const a=getAnimal();if(!a)return;if(!match(a,petPick.a)||a.role!==petPick.a.role){ratePet(a);return}record();const j=inPool(a);if(j>=0)data.pool.splice(j,1);const i=petPick.i;data.pool.push({...data.gear[i],role:a.role});apply(i,a);afterPet()};
+function inPool(a){const k=Inv.recognise(data,a);return k?data.pool.indexOf(k):-1}
+function confirmMerge(m){
+ if(!m)return;record();
+ const into=Inv.find(data,m.into.id),fod=m.fodder.id&&Inv.find(data,m.fodder.id);
+ const next={...m.item,hypothetical:undefined,estimated:true};delete next.hypothetical;
+ if(into)(into.where==='gear'?data.gear:data.pool)[into.index]=Inv.normalizeItem(next,m.into.kind);
+ if(fod&&fod.where==='pool')data.pool.splice(fod.index,1);
+ if(into?.where==='gear'){const b=build(data.gear,data.opt,anchor(undoStack.at(-1).gear,data.opt));data.opt.dmg=b.d;data.opt.hp=b.h}
+ logChange('merge','Slo '+m.fodder.name+' '+lvTxt(m.fodder)+' inn i '+m.into.name+' → Lv '+m.level+' (verdier estimert, les kortet på nytt)');
+ afterPet();
+}
+$('acceptpet').onclick=()=>{
+ if(!petPick||petPick.r.verdict!=='BYTT')return;const a=getAnimal();if(!a)return;
+ if(!match(a,petPick.a)||a.kind!==petPick.a.kind){ratePet(a);return}
+ const i=petPick.r.best.slot;record();
+ const j=data.pool.findIndex(z=>z.id&&z.id===a.id);if(j>=0)data.pool.splice(j,1);
+ if(data.gear[i])data.pool.push({...data.gear[i]});
+ apply(i,{...a,id:a.id||Inv.uid()});afterPet()};
 $('addpet').onclick=()=>{const a=getAnimal();if(!a)return;
- if(inPool(a)>=0||data.gear.slice(a.role==='mount'?8:9,a.role==='mount'?9:12).some(t=>match(t,a)))return alert('Kort med disse verdiene er allerede registrert.');
- record();data.pool.push(a);save();ratePet(a);poolView();combo()};
+ const k=Inv.recognise(data,a);
+ if(k&&!confirm('Et kort med samme navn, level og tall er allerede registrert. Er dette en ekstra kopi du faktisk eier?'))return;
+ record();const it=Inv.normalizeItem({...a,id:k?Inv.uid():a.id||Inv.uid()},a.kind);data.pool.push(it);Inv.markSeen(data,it,it.id);logChange('add','La til '+it.name+' '+lvTxt(it));save();ratePet(it);poolView();combo();invView()};
 $('evaluate').onclick=()=>{const a=getAnimal();if(a){ratePet(a);txt('readmsg','Manuelt lagt inn · '+unit(a.d)+' / '+unit(a.h)+' · '+lines(a).join(' / '))}};
+$('cmpLevel').onchange=()=>{if(petPick)ratePet(petPick.a)};
 $('entry').ontoggle=()=>{if($('entry').open)epoch++;else last=null};
 $('role').onchange=autoRegion;
 $('animal').oninput=forgetAnimal;
@@ -560,7 +609,7 @@ function counts(id,key,rank){
 examples.forEach((a,i)=>$('sample'+i).onclick=()=>{
  if(busy)return;
  if(stream)stop();snap=null;manual=false;region=null;$('viewer').hidden=true;
- $('nickname').value=a.name;editor('animal',a);ratePet(a);txt('readmsg',unit(a.d)+' Damage · '+unit(a.h)+' Health · '+lines(a).join(' / '));status('Fra bildet ditt')
+ $('nickname').value=a.name;$('alevel').value=a.level||'';$('role').value=a.kind;showLive('animal');editor('animal',a);ratePet({...a});txt('readmsg',unit(a.d)+' Damage · '+unit(a.h)+' Health · '+lines(a).join(' / '));status('Fra bildet ditt')
 });
 
 function eggs(keepFields=false){
@@ -754,6 +803,68 @@ function parseAnimal(raw){
  item.h=life.h;
  const existing=[...data.gear,...seed,...examples,...data.pool].find(a=>match(a,item));item.name=existing?.name||'';return item
 }
+// Binarised crop for one-line OCR. mode 'sat': coloured text (titles). mode 'fill': white text with a dark
+// outline (Lv. N): fill the letters, then drop shapes that touch the crop edge (icon frame).
+function lineCrop(a,[x,y,w,h],mode,scale=3){
+ x=Math.max(0,Math.round(x));y=Math.max(0,Math.round(y));w=Math.min(a.width-x,Math.round(w));h=Math.min(a.height-y,Math.round(h));
+ if(w<4||h<4)return null;
+ const W=Math.round(w*scale),H=Math.round(h*scale),c=canvas(W,H),g=ctx(c);
+ g.imageSmoothingQuality='high';g.drawImage(a,x,y,w,h,0,0,W,H);
+ const im=g.getImageData(0,0,W,H),p=im.data,n=W*H,ink=new Uint8Array(n);
+ for(let i=0;i<n;i++){const r=p[4*i],gg=p[4*i+1],b=p[4*i+2],mx=Math.max(r,gg,b),mn=Math.min(r,gg,b);ink[i]=mode==='sat'?(mx-mn>90&&mx>90):(mn<100)}
+ if(mode==='fill'){
+  const out=new Uint8Array(n),q=[];
+  const push=i=>{if(!ink[i]&&!out[i]){out[i]=1;q.push(i)}};
+  for(let X=0;X<W;X++){push(X);push((H-1)*W+X)}for(let Y=0;Y<H;Y++){push(Y*W);push(Y*W+W-1)}
+  while(q.length){const i=q.pop(),X=i%W,Y=(i-X)/W;if(X>0)push(i-1);if(X<W-1)push(i+1);if(Y>0)push(i-W);if(Y<H-1)push(i+W)}
+  for(let i=0;i<n;i++)ink[i]=ink[i]||!out[i];
+  const lab=new Int32Array(n);let id=0;
+  for(let i=0;i<n;i++){if(!ink[i]||lab[i])continue;id++;let edge=false;const st=[i],mem=[];lab[i]=id;
+   while(st.length){const k=st.pop(),X=k%W,Y=(k-X)/W;mem.push(k);if(X===0||Y===0||X===W-1||Y===H-1)edge=true;
+    for(const m of [X>0?k-1:-1,X<W-1?k+1:-1,Y>0?k-W:-1,Y<H-1?k+W:-1])if(m>=0&&ink[m]&&!lab[m]){lab[m]=id;st.push(m)}}
+   if(edge||mem.length<n*.002)for(const k of mem)ink[k]=0}
+ }
+ for(let i=0;i<n;i++){const v=ink[i]?0:255;p[4*i]=p[4*i+1]=p[4*i+2]=v;p[4*i+3]=255}
+ g.putImageData(im,0,0);
+ const pad=canvas(W+40,H+40),pg=ctx(pad);pg.fillStyle='white';pg.fillRect(0,0,W+40,H+40);pg.drawImage(c,20,20);return pad
+}
+// Name, rarity and level around the numeric block r=[x,y,w,h] (fractions). Layout measured on real cards.
+async function readTitleLevel(a,r){
+ const [x,y,w]=[r[0]*a.width,r[1]*a.height,r[2]*a.width],out={title:'',levels:[]};
+ const t=lineCrop(a,[x-.03*w,y-.115*w,1.1*w,.115*w],'sat');
+ if(t)out.title=await recognizeLine(t);
+ for(const dy of [0,-.02,.02]){
+  const c=lineCrop(a,[x-.34*w,y+(.13+dy)*w,.27*w,.13*w],'fill');if(!c)continue;
+  const m=/(\d{1,3})/.exec(await recognizeLine(c,'Lv.0123456789'));
+  if(m&&+m[1]>=1&&+m[1]<=150)out.levels.push(+m[1]);
+  if(out.levels.length>=2&&out.levels.at(-1)===out.levels.at(-2))break;
+ }
+ return out
+}
+// Combine numbers, title and level into one card with a confidence.
+function identify(item,tl,role){
+ const info=CP.parseCard(tl.title||'');
+ const z={...item,conf:.9,issues:[]};
+ // Same numbers as a card already in the inventory: that card's identity wins unless the title says otherwise.
+ const same=Inv.all(data).filter(a=>a.kind!=='gear'&&Inv.statSignature(a)===Inv.statSignature(item));
+ const titled=!!info.name&&(info.kind==='pet'||info.kind==='mount');
+ const known=same.find(a=>!titled||a.species===info.species||a.name===info.name);
+ if(titled){z.name=info.name;z.species=info.species||null;z.rarity=info.rarity;z.kind=z.role=info.kind;z.conf=Math.min(z.conf,info.conf.name??.6)}
+ else if(known){z.name=known.name;z.species=known.species;z.rarity=known.rarity;z.kind=z.role=known.kind;z.issues.push('Navnet ble ikke lest; gjenkjent fra inventaret')}
+ else{z.kind=z.role=role;z.conf=Math.min(z.conf,.5);z.issues.push('Navnet ble ikke lest, så pet eller mount er ukjent')}
+ if(known&&!titled&&known.level){z.level=known.level;z.id=known.id;return z}
+ const inf=z.species?E.inferLevel(z.kind,z.species,z.d,z.h,masteryPct(z.kind)):null;
+ const counts={};for(const l of tl.levels)counts[l]=(counts[l]||0)+1;
+ const ocr=+Object.keys(counts).sort((p,q)=>counts[q]-counts[p])[0]||null;
+ if(inf&&inf.candidates.length===1&&(!ocr||ocr===inf.level)){z.level=inf.level;z.levelInferred=!ocr}
+ else if(inf&&ocr&&inf.candidates.includes(ocr))z.level=ocr;
+ else if(!inf&&ocr){z.level=ocr;z.conf=Math.min(z.conf,.7)}
+ else if(inf&&inf.candidates.length===1){z.level=inf.level;z.levelInferred=true;z.conf=Math.min(z.conf,.65);z.issues.push('Lv-avlesning ('+ocr+') stemmer ikke med tallene')}
+ else if(inf){z.level=ocr||inf.level;z.conf=Math.min(z.conf,.6);z.issues.push('Level usikker: '+inf.candidates.join('/'))}
+ else{z.level=null;z.conf=Math.min(z.conf,.5);z.issues.push('Level ukjent')}
+ if(z.species&&!inf)z.issues.push('Tallene passer ikke med '+z.species+' og Tech Tree-bonusene');
+ return z
+}
 async function readAnimal(a,r){
  const seen=[];
  for(const w of [640,850,475,1050]){
@@ -770,31 +881,40 @@ function autoRegion(){$('entry').open=false;epoch++;
  txt('readmsg','Åpne detaljkortet til et pet i spillet.');if(stream)tick();else if(snap)scanOther(snap,false)
 }
 $('automatic').onclick=autoRegion;
+// Pet and mount cards. Used by Live (auto-detected) and Egg.
 async function scanOther(a,live){
- if((page!==1&&page!==2)||busy||startPoint)return;
+ if((page!==0&&page!==2)||busy||startPoint)return;
  snap=a;
  if(manual&&!region){preview(a);return}
  const r=region||animalPanel(a);
  if(!r){
   if(!live)preview(a);
   if(last||petPick)forgetAnimal();
-  last=null;txt('readmsg','Venter på et åpent detaljkort. Velg «Marker felt» hvis kortet ikke blir oppdaget.');status('Venter på detaljkort','gold');return
+  last=null;txt('readmsg','Venter på et åpent detaljkort. Velg «Marker felt» hvis kortet ikke blir oppdaget.');
+  if(page===2||!pair)status(page===0?'Venter på kort i spillet':'Venter på detaljkort','gold');return
  }
  const part=cropAnimal(a,r,500),finger=fingerprint([part]);if(live&&sameFrame(finger,last))return;
  last=finger;preview(part);$('viewer').className='mini';$('viewer').hidden=!manual;busy=true;
- const id=epoch,role=page===2?'pet':$('role').value;
- forgetAnimal();txt('readmsg','Leser verdiene …');
+ const id=epoch,pg=page,role=page===2?'pet':$('role').value;
+ forgetAnimal();showLive('animal');txt('readmsg','Leser verdiene …');
  try{
-  const z=await readAnimal(a,r);if(epoch!==id||!([1,2].includes(page))||role!==(page===2?'pet':$('role').value))return;
+  const nums=await readAnimal(a,r);if(epoch!==id||page!==pg)return;
   if(live){const f=frameNow();if(!f||!sameFrame(finger,fingerprint([cropAnimal(f,r,500)]))){last=null;txt('readmsg','Venter på stabilt kort …');return}}
-  if(!z){txt('readmsg','Tallene er uklare. Velg «Marker felt» og marker fra Damage til siste bonus.');$('viewer').hidden=false;status('Ingen sikre tall','gold');return}
-  z.role=role;
-  if(!z.name)z.name=(role==='mount'?'Mount ':'Pet ')+unit(z.d)+' / '+unit(z.h);
-  $('nickname').value=z.name;editor('animal',z);ratePet(z);
-  if($('autopool').checked&&inPool(z)<0&&!data.gear.slice(8).some(x=>match(x,z))){
-   record();data.pool.push(z);save();poolView();combo()
-  }
-  txt('readmsg',unit(z.d)+' Damage · '+unit(z.h)+' Health · '+lines(z).join('  /  '));status('Kort lest · '+new Date().toLocaleTimeString('nb-NO'))
+  if(!nums){txt('readmsg','Tallene er uklare. Velg «Marker felt» og marker fra Damage til siste bonus.');$('viewer').hidden=false;status('Ingen sikre tall','gold');return}
+  const tl=await readTitleLevel(a,r);if(epoch!==id||page!==pg)return;
+  const z=identify(nums,tl,role);
+  if(pg===2&&z.kind!=='pet')z.issues.push('Egg-fanen venter et pet');
+  if(!z.name)z.name=(z.kind==='mount'?'Mount ':'Pet ')+unit(z.d)+' / '+unit(z.h);
+  $('role').value=z.kind;$('nickname').value=z.name;$('alevel').value=z.level||'';editor('animal',z);
+  debugLog({when:new Date().toISOString(),kind:'card',title:tl.title.trim(),levels:tl.levels,result:{name:z.name,kind:z.kind,level:z.level,d:z.d,h:z.h,stats:z.stats},conf:z.conf,issues:z.issues});
+  // Same card seen before (continuous capture or reopened card): reuse it, never register twice.
+  const known=Inv.recognise(data,z);if(known)z.id=known.id;
+  ratePet(z);
+  if($('autopool').checked&&!known&&!Inv.wasSeen(data,z)&&z.conf>=.6){
+   record();const it=Inv.normalizeItem({...z,id:Inv.uid()},z.kind);data.pool.push(it);Inv.markSeen(data,it,it.id);logChange('add','Registrerte '+it.name+' '+lvTxt(it)+' fra skjermen');save();poolView();combo();z.id=it.id;
+  }else Inv.markSeen(data,z,known?.id);
+  txt('readmsg',esc(z.name)+' · '+lvTxt(z)+' · '+unit(z.d)+' Damage · '+unit(z.h)+' Health · '+lines(z).join('  /  ')+(z.issues.length?' · '+z.issues.join(', '):''));
+  status('Kort lest · '+new Date().toLocaleTimeString('nb-NO'))
  }catch(err){txt('readmsg','Avlesning feilet. Marker på nytt.');console.error(err)}finally{busy=false}
 }
 $('start').onclick=async()=>{
@@ -808,42 +928,152 @@ $('start').onclick=async()=>{
 };
 $('stop').onclick=stop;$('refresh').onclick=()=>{editing=false;last=null;tick()};
 $('file').onchange=async e=>{
- if(page===3){status('Åpne Utstyr, Pets og mount eller Egg for å lese kort.','gold');return}const f=e.target.files[0];e.target.value='';if(!f||busy)return;stop();if(page===2)eggTab(false);$('entry').open=false;try{const img=await createImageBitmap(f),a=canvas(img.width,img.height);ctx(a).drawImage(img,0,0);img.close();await scan(a,false)}catch{status('Ugyldig bilde','down')}
+ if(page===1||page===3)$('tab0').click();const f=e.target.files[0];e.target.value='';if(!f||busy)return;stop();if(page===2)eggTab(false);$('entry').open=false;try{const img=await createImageBitmap(f),a=canvas(img.width,img.height);ctx(a).drawImage(img,0,0);img.close();await scan(a,false)}catch{status('Ugyldig bilde','down')}
 };
+// ---- Automatic clicking through the local helper (tools/forge_clicker.py). Off by default. ----
+// Only the forge decision (Sell / Equip) is automated. Pets, merges and eggs stay manual.
+const auto={on:false,dry:true,delay:1500,max:150,count:0,token:'',port:8765};
+try{const k=JSON.parse(localStorage.getItem('forge.auto')||'{}');auto.token=k.token||'';auto.delay=k.delay||1500;auto.max=k.max||150}catch{}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function helper(path,body){
+ const url='http://127.0.0.1:'+auto.port+path+(body?'':'?token='+encodeURIComponent(auto.token));
+ const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...body,token:auto.token})}:{});
+ return r.json()
+}
+// Sell and Equip centres from the comparison layout that locate() found. Calibrated on screenshots;
+// the debug log shows the computed points so they can be checked in dry run.
+function forgeButtons(fb){
+ const {box:b,w,h}=fb,s=b.s,left=b.x+55*s,len=b.len,cy=b.row-0.17*len;
+ return {sell:{fx:(left+len/2)/w,fy:cy/h},equip:{fx:(left+len+0.67*len)/w,fy:cy/h}};
+}
+async function autoAct(kind,call,gain){
+ if(!auto.on||kind!=='gear'||!stream||!forgeBox||busy)return;
+ if(pair&&pair.i===5&&call==='BYTT'){txt('autostate','Våpen: kontroller melee/ranged og trykk selv.');return}
+ if(auto.count>=auto.max){setAuto(false,'Maks antall handlinger nådd ('+auto.max+').');return}
+ const btn=forgeButtons(forgeBox)[call==='BYTT'?'equip':'sell'];
+ locked=true;
+ try{
+  txt('autostate',(auto.dry?'Tørrkjøring: ':'')+(call==='BYTT'?'Equip':'Sell')+' om '+(auto.delay/1000).toFixed(1)+' s …');
+  await sleep(auto.delay);
+  if(!auto.on)return;
+  // Re-check that the same card is still showing before clicking.
+  const f=frameNow(),b2=f&&locate(f);
+  if(!b2||Math.abs(b2.row-forgeBox.box.row)>4){txt('autostate','Kortet endret seg. Klikket ble ikke sendt.');return}
+  const res=await helper('/click',{fx:btn.fx,fy:btn.fy,label:call==='BYTT'?'Equip':'Sell',dry:auto.dry});
+  debugLog({when:new Date().toISOString(),kind:'auto',call,gain,point:btn,res});
+  if(!res.ok){setAuto(false,res.error||'Hjelperen avviste klikket.');return}
+  if(!res.dry){auto.count++;logChange('auto',(call==='BYTT'?'Equip':'Sell')+' klikket automatisk ('+pct(gain)+')');if(call==='BYTT'&&pair){record();apply(pair.i,pair.b,pair.kind,'automatisk klikk');profile()}}
+  txt('autostate',(res.dry?'Tørrkjøring – ville klikket ':'Klikket ')+(call==='BYTT'?'Equip':'Sell')+' · '+auto.count+'/'+auto.max);
+  for(let i=0;i<20;i++){await sleep(250);const g=frameNow();if(!g||!locate(g))break}// wait until the card is gone
+ }catch(err){setAuto(false,'Fikk ikke kontakt med hjelperen. Kjører den i Terminal?');console.error(err)}
+ finally{locked=false;last=null}
+}
+function setAuto(on,msg){
+ auto.on=on;$('autoon').checked=on;txt('autostate',msg||(on?(auto.dry?'På · tørrkjøring':'På · klikker Equip/Sell'):'Av'));
+ $('autostate').className=on&&!auto.dry?'up':'gold';
+}
+$('autoon').onchange=async()=>{
+ if(!$('autoon').checked){setAuto(false);return}
+ auto.token=$('autotoken').value.trim();auto.dry=!$('autolive').checked;auto.delay=Math.round(1000*Math.min(10,Math.max(.6,num($('autodelay').value)||1.5)));auto.max=Math.round(Math.min(1000,Math.max(1,num($('automax').value)||150)));auto.count=0;
+ try{localStorage.setItem('forge.auto',JSON.stringify({token:auto.token,delay:auto.delay,max:auto.max}))}catch{}
+ if(!auto.dry&&!confirm('Slå på ekte klikk? Appen trykker Equip eller Sell i spillet etter hvert råd. Automatisering kan bryte spillets vilkår. Du kan slå det av her eller stoppe hjelperen med Ctrl+C.')){setAuto(false);return}
+ try{const st=await helper('/status');if(!st.ok)throw new Error(st.error);
+  if(!st.window){setAuto(false,'Hjelperen finner ikke Forge Master-vinduet.');return}
+  if(!stream){setAuto(false,'Velg spillvindu først.');return}
+  if(!auto.dry&&!st.live){auto.dry=true;$('autolive').checked=false}
+  setAuto(true,(auto.dry?'På · tørrkjøring':'På · klikker Equip/Sell')+' · vindu '+Math.round(st.window.w)+'×'+Math.round(st.window.h)+(st.live?'':' · hjelperen er i tørrkjøring'))}
+ catch(err){setAuto(false,'Fikk ikke kontakt med hjelperen. Start den med: python3 tools/forge_clicker.py')}
+};
+// ---- Inventar: the authoritative list. Every change here is logged and can be undone. ----
+let invEditId=null;const debugEntries=[];
+function debugLog(e){debugEntries.unshift(e);if(debugEntries.length>30)debugEntries.length=30;if($('debuglog'))$('debuglog').textContent=debugEntries.map(x=>JSON.stringify(x)).join('\n')}
+function invRow(a,where,i){
+ const dup=Inv.duplicates(data).some(g=>g.includes(a)),prob=Inv.problems(a,caps);
+ const tag=where==='gear'?slots[i]:a.kind==='pet'?'Pet':'Mount';
+ return '<div class="minirow invrow" data-id="'+esc(a.id)+'"><span><b>'+esc(a.name||'(uten navn)')+(a.kind!=='gear'?' · '+lvTxt(a):'')+'</b><small>'+tag+(a.rarity?' · '+a.rarity:'')+' · '+(a.d?unit(a.d)+' Damage':'')+(a.d&&a.h?' / ':'')+(a.h?unit(a.h)+' Health':'')+'</small><small>'+esc(lines(a).join(' · '))+'</small>'+
+  (dup?'<small class="gold">Mulig duplikat: samme kort finnes flere ganger.</small>':'')+(prob.length?'<small class="down">'+esc(prob.join(' · '))+'</small>':'')+(a.estimated?'<small class="gold">Estimerte verdier etter sammenslåing. Les kortet på nytt.</small>':'')+
+  '<small class="muted">ID '+esc(String(a.id).slice(-8))+'</small></span><span class="row"><button data-act="edit">Rediger</button>'+(where==='pool'?'<button data-act="del">Fjern</button>':'')+'</span></div>'
+}
+function invView(){
+ if(!$('invlist'))return;
+ const eq=data.gear.map((a,i)=>a?invRow(a,'gear',i):'').join(''),pool=data.pool.map((a,i)=>invRow(a,'pool',i)).join('');
+ const dups=Inv.duplicates(data).length;
+ $('invlist').innerHTML='<h3>Utstyrt</h3>'+eq+'<h3 style="margin-top:14px">Samling ('+data.pool.length+')</h3>'+(pool||'<p>Ingen ubrukte pets eller mounts registrert.</p>')+(dups?note(dups+' grupper med like kort. Flere eksemplarer er lov, men sjekk at du faktisk eier dem.'):'');
+ $('invlist').querySelectorAll('.invrow button').forEach(btn=>btn.onclick=()=>{const id=btn.closest('.invrow').dataset.id;btn.dataset.act==='del'?invDelete(id):invEdit(id)});
+ $('invlog').innerHTML=(data.log||[]).slice(0,40).map(l=>row(new Date(l.ts).toLocaleString('nb-NO',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc(l.text))).join('')||'<p>Ingen bekreftede endringer ennå.</p>';
+ syncUndo();
+}
+function invDelete(id){const f=Inv.find(data,id);if(!f||f.where!=='pool')return;if(!confirm('Fjerne '+(f.item.name||'kortet')+' fra samlingen? Gjør dette når du har brukt det som XP eller solgt det.'))return;
+ record();data.pool.splice(f.index,1);logChange('remove','Fjernet '+f.item.name+' '+lvTxt(f.item));save();invView();poolView();combo()}
+function invEdit(id){
+ const f=Inv.find(data,id);if(!f)return;invEditId=id;const a=f.item;
+ $('invedit').hidden=false;$('invedit').scrollIntoView({block:'nearest'});
+ $('ie_name').value=a.name||'';$('ie_level').value=a.level||'';$('ie_rarity').value=a.rarity||'';
+ $('ie_level').disabled=$('ie_rarity').disabled=a.kind==='gear';editor('ie_fields',a);
+ txt('ie_title',(f.where==='gear'?slots[f.index]:'Samling')+' · '+(a.name||''));
+}
+$('ie_cancel').onclick=()=>{$('invedit').hidden=true;invEditId=null};
+$('ie_save').onclick=()=>{
+ const f=Inv.find(data,invEditId);if(!f)return;const v=values('ie_fields');if(!v)return;
+ const lv=Math.round(num($('ie_level').value)),next={...f.item,d:v.d,h:v.h,stats:v.stats,name:$('ie_name').value.trim()||f.item.name,rarity:$('ie_rarity').value||f.item.rarity,level:lv>=1&&lv<=150?lv:f.item.level,estimated:false};
+ if(f.item.kind!=='gear'){const cat=f.item.kind==='mount'?GD.MOUNTS:GD.PETS,hit=CP.closest(next.name,Object.keys(cat));if(hit&&hit.score>.8){next.name=next.species=hit.value;next.rarity=cat[hit.value].rarity}}
+ record();
+ if(f.where==='gear'&&!match(f.item,next))apply(f.index,next,data.opt.kind,'rettet manuelt');
+ else{(f.where==='gear'?data.gear:data.pool)[f.index]=Inv.normalizeItem(next,f.item.kind);logChange('edit','Rettet '+next.name)}
+ $('invedit').hidden=true;invEditId=null;profile();invView();poolView();combo();last=null};
+$('exportinv').onclick=()=>{
+ const blob=new Blob([Inv.exportJSON(data)],{type:'application/json'}),u=URL.createObjectURL(blob),l=document.createElement('a');
+ l.href=u;l.download='forgeanalyse-inventar-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+$('importinv').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const x=Inv.importJSON(await f.text());if(!confirm('Erstatte inventaret med filen ('+x.pool.length+' kort i samlingen)? Du kan angre etterpå.'))return;
+  record();data.gear=x.gear;data.pool=x.pool;Object.assign(data.opt,x.opt);logChange('import','Importerte inventar fra '+f.name);migrate();profile();invView();poolView();combo()}
+ catch(err){alert(err.message)}};
+$('undo2').onclick=undo;
+$('addowned').onclick=()=>{
+ const kind=$('newkind').value,a=Inv.normalizeItem({kind,name:kind==='mount'?'Ny mount':'Nytt pet',d:1,h:8,stats:{},level:1},kind);
+ record();data.pool.push(a);logChange('add','La til '+a.name+' manuelt');invView();invEdit(a.id)};
+// Optimisation profile
+function syncProfile(){$('profile').value=data.opt.profile||'balanced';$('customAttack').value=data.opt.customAttack??60;$('customWrap').hidden=data.opt.profile!=='custom';txt('customOut',(data.opt.customAttack??60)+' % skade')}
+$('profile').onchange=()=>{record();data.opt.profile=$('profile').value;logChange('settings','Profil: '+E.PROFILES[data.opt.profile].label);syncProfile();recompute()};
+$('customAttack').oninput=()=>txt('customOut',$('customAttack').value+' % skade');
+$('customAttack').onchange=()=>{data.opt.customAttack=+$('customAttack').value;recompute()};
 window.addEventListener('pagehide',stop);
 if(window.speechSynthesis)speechSynthesis.getVoices();
-profile();renderPage();clearPair('Velg spillvinduet og åpne et nytt kort.');
+syncProfile();profile();renderPage();clearPair('Velg spillvinduet og vis et kort: forge-sammenligning, pet eller mount.');
 // Read-only Chrome mini view. It mirrors the current advice and never activates the game.
-let miniView=null;
 function miniState(){
- let title='Venter',hint=$('state').textContent;
+ let title='Venter',hint=$('state').textContent,detail='';
+ const fmtD=d=>d?'DPS '+pctOrDash(d.dps)+' · Health '+pctOrDash(d.health)+' · Samlet '+pctOrDash(d.total):'';
  if(page===3){title='Tech Tree';hint=$('road').querySelector('.stepLink b')?.textContent||'Åpne forskningsplanen'}
- else if(!page&&pair&&!$('result').hidden&&!editing){
+ else if(page===0&&liveKind==='gear'&&pair&&!$('result').hidden&&!editing){
   title=$('result').querySelector('.hero')?.textContent||title;
-  hint=pair.i===5?'Sjekk våpentype · '+pair.kind.toUpperCase():$('heading').textContent
- }else if(page===1||page===2){
-  if(petPick){title=$('animalout').querySelector('.petResult b')?.textContent||title;hint=title==='BYTT'?'Erstatt '+data.gear[petPick.i].name:petPick.a.name}
+  hint=pair.i===5?'Sjekk våpentype · '+pair.kind.toUpperCase():$('heading').textContent;detail=fmtD(lastGear);
+ }else if(page===0||page===2){
+  if(petPick){const r=petPick.r,v=$('animalout').querySelector('.petResult b')?.textContent||title;title=v;
+   hint=v==='BYTT'?petPick.a.name+' '+lvTxt(petPick.a)+' → erstatt '+(r.best?.incumbent?.name||'')+' '+lvTxt(r.best?.incumbent):petPick.a.name+' '+lvTxt(petPick.a)+(r.merge?' · slå inn i '+r.merge.into.name:'');
+   detail=fmtD(r.best?.potential||r.best?.now)}
   else hint=$('readmsg').textContent
  }
- if(stream&&$('vid').srcObject?.getVideoTracks()[0]?.muted)return ['Pause','Vinduet sender ingen bilder'];
- return [title,hint]
+ if(stream&&$('vid').srcObject?.getVideoTracks()[0]?.muted)return ['Pause','Vinduet sender ingen bilder',''];
+ return [title,hint,detail]
 }
 function syncMini(){
  if(!miniView||miniView.closed)return;
- const d=miniView.document,[title,hint]=miniState(),tag=d.getElementById('advice');
+ const d=miniView.document,[title,hint,detail]=miniState(),tag=d.getElementById('advice');
  if(!tag)return;
- tag.textContent=title;tag.style.color=title==='BYTT'?'#74dfff':title==='SELG'?'#ff9a99':'#88e0bf';
- d.getElementById('sub').textContent=hint;
+ tag.textContent=title;tag.style.color=title==='BYTT'?'#74dfff':title==='SELG'?'#ff9a99':title==='USIKKER'?'#ffcb83':'#88e0bf';
+ d.getElementById('sub').textContent=hint;d.getElementById('detail').textContent=detail;
 }
 $('miniView').onclick=async()=>{
  if(miniView&&!miniView.closed){miniView.close();return}
  if(!window.documentPictureInPicture){txt('miniHelp','Bruk Chrome på Mac, eller velg «Les opp rådene».');$('miniHelp').hidden=false;return}
  try{
-  const w=await window.documentPictureInPicture.requestWindow({width:320,height:148});
+  const w=await window.documentPictureInPicture.requestWindow({width:340,height:170});
   const d=w.document;d.title='ForgeAnalyse';
   const css=d.createElement('style');
-  css.textContent='body{margin:0;padding:8px 14px;box-sizing:border-box;min-height:100vh;background:#101519;color:#ecf2f4;display:grid;align-content:center;text-align:center;font:600 15px/1.25 system-ui}b{font-size:clamp(24px,14vw,60px);letter-spacing:-.04em}span{overflow-wrap:anywhere}';
-  d.head.append(css);const title=d.createElement('b'),hint=d.createElement('span');title.id='advice';hint.id='sub';d.body.append(title,hint);
+  css.textContent='body{margin:0;padding:8px 14px;box-sizing:border-box;min-height:100vh;background:#101519;color:#ecf2f4;display:grid;align-content:center;text-align:center;font:600 15px/1.25 system-ui}b{font-size:clamp(24px,14vw,60px);letter-spacing:-.04em}span{overflow-wrap:anywhere}small{display:block;margin-top:4px;font-size:12px;color:#adbcc6}';
+  d.head.append(css);const title=d.createElement('b'),hint=d.createElement('span'),det=d.createElement('small');title.id='advice';hint.id='sub';det.id='detail';d.body.append(title,hint,det);
   miniView=w;syncMini();txt('miniView','Lukk minivindu');
   const observer=new MutationObserver(syncMini);
   for(const k of ['state','readmsg','animalout','result','road','heading','nav','loading'])observer.observe($(k),{childList:true,subtree:true,attributes:true,characterData:true});
