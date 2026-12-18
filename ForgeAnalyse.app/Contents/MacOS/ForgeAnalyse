@@ -1,0 +1,8 @@
+#!/bin/bash
+# ForgeAnalyse.app: starts the click helper in Terminal (if it is not already running) and opens the page in Chrome.
+DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+if curl -s -m 1 -o /dev/null http://127.0.0.1:8765/status; then
+  open -a "Google Chrome" "$DIR/ForgeAnalyse.html" 2>/dev/null || open "$DIR/ForgeAnalyse.html"
+else
+  open -a Terminal "$DIR/Start ForgeAnalyse.command"
+fi

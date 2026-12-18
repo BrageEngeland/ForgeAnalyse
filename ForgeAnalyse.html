@@ -2246,7 +2246,11 @@ function research(){
  const gains=Object.keys(master).map(k=>[k+' Mastery',mastery(k+' Mastery')]).sort((a,b)=>b[1]-a[1]);
  $('researchgain').innerHTML=gains.map(([k,v])=>row(k,'+'+fmt(v*100,4)+' %')).join('');
  const power=Object.fromEntries(gains),early=t.forge<16;
- const weight={'Forge Timer':early?98:80,'Forge Upgrade Cost':early?92:72,'Equipment Sell Price':73,'Hammer Thief Hammer Bonus':50,'Hammer Thief Coin Bonus':45,'Auto Forge':54,'Free Forge Chance':83,'Max Offline Time':36,'Coin Offline Reward':30,'Hammer Offline Reward':32,'Tech Research Timer':104,'Tech Node Upgrade Cost':107,'Zombie Rush Tech Potion Bonus':94,'Extra Egg Chance':data.egg.lv<100?84:35,'Extra Mount Chance':80,'Mount Summon Cost':82,'Mythic Egg Timer':data.egg.lv>=71?81:25,'Ultimate Egg Timer':52};
+ const weight={'Forge Timer':early?98:80,'Forge Upgrade Cost':early?92:72,'Equipment Sell Price':73,'Hammer Thief Hammer Bonus':50,'Hammer Thief Coin Bonus':45,'Auto Forge':54,'Free Forge Chance':83,'Max Offline Time':36,'Coin Offline Reward':30,'Hammer Offline Reward':32,'Tech Research Timer':104,'Tech Node Upgrade Cost':107,'Zombie Rush Tech Potion Bonus':94,'Extra Egg Chance':data.egg.lv<100?84:35,'Extra Mount Chance':80,'Mount Summon Cost':82,'Mythic Egg Timer':data.egg.lv>=71?81:25,'Ultimate Egg Timer':52,
+  // skills are not in the combat model: the summon discount is valued like the mount one, the passives as a judgement
+  'Skill Summon Cost':82,'Skill Passive Damage':40,'Skill Passive Health':40};
+ // egg timers count more the more eggs of that rarity wait to hatch (stock from the Pets tab)
+ const waiting=name=>{const m=/^(\w+) Egg Timer$/.exec(name),i=m?rarities.indexOf(m[1]):-1;return i>=0?(data.egg.stock[i]||0):0};
  for(let b=0;b<3;b++){
   const {nodes,names}=trees[b],levels=t.levels[b],s=[];
   for(let i=nodes.length-1;i>=0;i--){
@@ -2254,8 +2258,9 @@ function research(){
    if(v>=max)continue;
    let target=b===0?'forge':name.includes('Tech')?'econ':name in power?'combat':'pets';
    let val=(weight[name]??(name in power?20+70*power[name]/Math.max(.00001,gains[0][1]):name.includes('Level Up')?16:name.includes('Skill')?0:13));
+   if(/ Egg Timer$/.test(name))val+=Math.min(50,10*Math.log2(1+waiting(name)));
    if(g===target||g==='pets'&&/^(Pet |Mount )/.test(name))val*=1.85;
-   if(name.includes('Skill'))val=0;
+   if(name.includes('Skill')&&!(name in weight))val=0;// Skill Damage Mastery and Ghost Town tickets: not modelled
    let goal=name;
    if(!v&&s[i]?.value>val){goal=s[i].goal;val=s[i].value}
    for(const pre of req)if(!levels[pre]&&(!s[pre]||s[pre].value<val*.83))s[pre]={goal,value:val*.83};
@@ -2267,7 +2272,7 @@ function research(){
  $('advice').replaceChildren();
  open.slice(0,7).forEach((r,i)=>{
   let why=r.goal!==r.name?'Åpner veien til '+r.goal:r.gain!==undefined?'Omtrent +'+fmt(100*r.gain,4)+' % i kampmodellen':({
-   'Tech Research Timer':'Gjør senere forskning raskere.','Tech Node Upgrade Cost':'Bruk færre potions på senere noder.','Forge Timer':'Kortere ventetid på nye forge-nivåer.','Forge Upgrade Cost':'Færre mynter per oppgradering.','Free Forge Chance':'Flere utstyrsforsøk per hammer.','Extra Egg Chance':'Flere forsøk på nye pets.','Equipment Sell Price':'Mer gull ved salg.','Zombie Rush Tech Potion Bonus':'Flere potions fra Zombie Rush.','Mount Summon Cost':'Flere mounts for de samme nøklene.','Extra Mount Chance':'Flere mounts per summon.'}[r.name]||'Gir fremgang i '+branches[r.b]+'.');
+   'Tech Research Timer':'Gjør senere forskning raskere.','Tech Node Upgrade Cost':'Bruk færre potions på senere noder.','Forge Timer':'Kortere ventetid på nye forge-nivåer.','Forge Upgrade Cost':'Færre mynter per oppgradering.','Free Forge Chance':'Flere utstyrsforsøk per hammer.','Extra Egg Chance':'Flere forsøk på nye pets.','Equipment Sell Price':'Mer gull ved salg.','Zombie Rush Tech Potion Bonus':'Flere potions fra Zombie Rush.','Mount Summon Cost':'Flere mounts for de samme nøklene.','Extra Mount Chance':'Flere mounts per summon.','Skill Summon Cost':'Billigere skill-summons.','Skill Passive Damage':'Mer passiv skade fra skills (skjønn, ikke utregnet).','Skill Passive Health':'Mer passiv helse fra skills (skjønn, ikke utregnet).'}[r.name]||(/ Egg Timer$/.test(r.name)?'Raskere klekking'+(waiting(r.name)?', '+waiting(r.name)+' egg venter.':'.'):'')||'Gir fremgang i '+branches[r.b]+'.');
   const q=priceTime(r.tier,r.v);why+=' · '+minutes(q.mins)+' · '+fmt(q.price)+' potions';const el=document.createElement('div');el.className='minirow';el.innerHTML='<span><small>'+branches[r.b]+' · Technology '+r.tier+' · delnivå '+r.v+'/'+(r.name==='Auto Forge'?1:5)+' → '+(r.v+1)+'/'+(r.name==='Auto Forge'?1:5)+'</small><b class="'+(i===0?'up':'')+'">'+(i+1)+'. '+r.name+'</b><small>'+why+'</small></span>';
   const btn=document.createElement('button');btn.textContent='Vis';btn.onclick=()=>jumpToNode(r.b,r.tier,r.i);el.append(btn);$('advice').append(el)
  });
