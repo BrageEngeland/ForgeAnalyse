@@ -14,6 +14,7 @@ FIX = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'tests' / 'fixtures')
 # name: (file, crop window bar, expectations)
 CASES = {
  'home_stack_full': ('home_stack_full.png', True, {'home': True, 'stack': True, 'pets': False, 'mounts': False, 'menuOpen': False}),
+ 'home_stack_modern': ('home_stack_modern.png', False, {'home': True, 'stack': True}),
  'home_stack_small': ('home_stack_small.png', True, {'home': True, 'stack': True}),
  'pets_top': ('pets_top.png', True, {'pets': True, 'home': False, 'petTiles': 20, 'menuOpen': True, 'techOverview': False, 'techBranch': False, 'autoDialog': False, 'menuPage': True}),
  'pets_bottom': ('pets_bottom.png', True, {'pets': True, 'petTiles': 0}),
@@ -22,6 +23,8 @@ CASES = {
  'card_equip': ('pet_genie_lv44_card.jpg', False, {'right': 'equip', 'close': True}),
  'card_remove': ('pet_tiger_lv1_equipped_card.jpg', False, {'right': 'remove', 'close': True}),
  'auto_dialog_filter': ('auto_dialog_filter_2x.png', False, {'autoDialog': True, 'menuPage': False, 'offline': False}),
+ 'autoforge_top': ('autoforge_top.png', False, {'autoDialog': True, 'filter': 'TTFFTF', 'switch': True}),
+ 'autoforge_bottom': ('autoforge_bottom.png', False, {'autoDialog': True, 'filter': 'TFFTFFTFTFFF'}),
  'offline_reward': ('offline_reward_2x.png', False, {'offline': True, 'autoDialog': False}),
  'tech_overview': ('tech_overview.png', True, {'techOverview': True, 'techBranch': False, 'pets': False, 'home': False}),
  'tech_forge': ('tech_forge_top.png', True, {'techOverview': False, 'techBranch': True, 'pets': False}),
@@ -31,7 +34,7 @@ CASES = {
 JS = '''async u=>{const i=new Image();i.src=u;await i.decode();const a=canvas(i.width,i.height);ctx(a).drawImage(i,0,0);
  const hc=homeControls(a),cb=cardButtons(a);
  return {home:!!hc,stack:!!(hc&&hc.stack),pets:isPetsPage(a),mounts:isMountsDialog(a),petTiles:gridTiles(a,'pet').length,
-  mountTiles:gridTiles(a,'mount').length,right:cb?cb.right.kind:null,close:!!(cb&&cb.close),menuOpen:!!redCircle(a,.786),techOverview:isTechOverview(a),techBranch:isTechBranch(a),autoDialog:isAutoDialog(a),menuPage:isMenuPage(a),offline:!!offlineReward(a)}}'''
+  mountTiles:gridTiles(a,'mount').length,right:cb?cb.right.kind:null,close:!!(cb&&cb.close),menuOpen:!!redCircle(a,.786),techOverview:isTechOverview(a),techBranch:isTechBranch(a),autoDialog:isAutoDialog(a),menuPage:isMenuPage(a),offline:!!offlineReward(a),filter:filterRows(a).map(r=>r.on?'T':'F').join(''),switch:filterSwitch(a)}}'''
 async def main():
     fails = []
     async with async_playwright() as p:

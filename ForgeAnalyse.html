@@ -116,7 +116,7 @@ main{padding:18px;max-width:1100px}header{margin-bottom:15px}#page0,footer,heade
 <div class="box"><div class="spread"><h2>Automatisk forge-runde</h2><label class="small"><input type="checkbox" id="autoloop"> På</label></div>
 <p>Trykker Auto og Start med innstillingene i spillet, venter til brettet er fullt, går gjennom kortene (Equip hvis builden blir bedre, ellers Sell) og starter på nytt. Krever «Automatikk på» i Klikk-hjelper. Nytt våpen som bør tas i bruk, stopper runden.</p>
 <div class="edit"><label for="autowait">Brettet er fullt etter (s uten endring)</label><input id="autowait" type="number" min="3" max="60" step="1" value="8"></div><p class="small" id="loopstate"></p></div>
-<div class="box"><div class="spread"><h2>Bygg mot meta</h2><button id="metanow">Hent ny meta</button></div><p>Med profilen «Meta (topspillere)» vurderes hvert kort både i builden din nå og i en build som allerede har substat-summene til #1-spilleren med samme våpentype (høyest Power på forgemaster.pro). Forge-runden bruker det samme rådet.</p><p class="small" id="metainfo"></p><div class="edit"><label for="metamix">Bygg mot meta (hvor mye meta-builden teller)</label><span class="row"><input id="metamix" type="range" min="0" max="100" step="5" value="75"><small id="metamixout">75 %</small></span></div><p class="small" id="metastate"></p></div>
+<div class="box"><div class="spread"><h2>Bygg mot meta</h2><button id="metanow">Hent ny meta</button></div><p>Med profilen «Meta (topspillere)» vurderes hvert kort både i builden din nå og i en build som allerede har substat-summene til #1-spilleren med samme våpentype (høyest Power på forgemaster.pro). Forge-runden bruker det samme rådet.</p><p class="small" id="metainfo"></p><div class="edit"><label for="metamix">Bygg mot meta (hvor mye meta-builden teller)</label><span class="row"><input id="metamix" type="range" min="0" max="100" step="5" value="75"><small id="metamixout">75 %</small></span></div><p class="small" id="metastate"></p><label class="row"><input type="checkbox" id="autofilter" checked> Sett Auto Forge-filteret etter #1-bygget før Start</label><p class="small" id="filterwant"></p><p class="small" id="filterstate"></p></div>
 <section class="box" id="pair"><div class="spread"><h2 id="heading">Utstyr</h2><span class="badge" id="tag">Fra bildet ditt</span></div>
 <div id="loading" hidden></div><div id="result"></div>
 <div id="fix" hidden><p id="why"></p><select id="resolve"></select><button id="useSlot">Bruk lest utstyr i dette feltet</button></div>
@@ -1551,10 +1551,12 @@ function locate(a){
  best.y=y-566*best.s;
  return best;
 }
+// Text column of a card: base value(s) and two substats. Tall enough for four lines (Riot Shield has Damage and Health).
+const CROP_H=168;
 function crop(a,box,isNew,scale=1.5){
- let {x,y,s}=box,b=canvas(452*scale,122*scale),g=ctx(b);
+ let {x,y,s}=box,b=canvas(452*scale,CROP_H*scale),g=ctx(b);
  g.fillStyle='white';g.fillRect(0,0,b.width,b.height);
- g.drawImage(a,x+194*s,y+(isNew?365:136)*s,452*s,122*s,0,0,b.width,b.height);
+ g.drawImage(a,x+194*s,y+(isNew?365:136)*s,452*s,CROP_H*s,0,0,b.width,b.height);
  const arr=g.getImageData(0,0,b.width,b.height);
  for(let i=0;i<arr.data.length;i+=4){
   const [r,g,b]=[arr.data[i],arr.data[i+1],arr.data[i+2]];
@@ -1576,14 +1578,15 @@ const seed=[
 function parseItem(text,one=false){
  let lines=text.trim().split(/\n+/).map(l=>l.trim().replace(/,/g,'.')).filter(Boolean);
  // keep only the base line and the % lines (OCR can add a stray line from an icon, a border or a badge)
- lines=lines.filter(l=>/%/.test(l)||/^[0-9.]+\s*[kmbt]?\s*(health|damage)\b/i.test(l));
- if(lines.length!==(one?2:3))return null;
- const m=lines[0].match(/^([0-9]+(?:\.[0-9]+)?)\s*([kmbt]?)\s*(health|damage)\b/i);
- if(!m)return null;
+ const baseRe=/^([0-9]+(?:\.[0-9]+)?)\s*([kmbt]?)\s*(health|damage)\b/i;
+ lines=lines.filter(l=>/%/.test(l)||baseRe.test(l));
+ // one or two base lines first (some items, like Riot Shield, give both Damage and Health), then the % lines
+ const nb=lines.findIndex(l=>!baseRe.test(l)||/%/.test(l)),bases=lines.slice(0,nb<0?lines.length:nb),subs=lines.slice(bases.length);
+ if(bases.length<1||bases.length>2||subs.length!==(one?1:2))return null;
  let item={name:'Nytt utstyr',d:0,h:0,stats:{}};
- item[m[3].toLowerCase()==='health'?'h':'d']=+m[1]*({'':1,k:1e3,m:1e6,b:1e9,t:1e12}[m[2].toLowerCase()]);
+ for(const b of bases){const m=b.match(baseRe),k=m[3].toLowerCase()==='health'?'h':'d';if(item[k])return null;item[k]=+m[1]*({'':1,k:1e3,m:1e6,b:1e9,t:1e12}[m[2].toLowerCase()])}
  if(!(item.d+item.h>0))return null;
- for(let l of lines.slice(1)){
+ for(let l of subs){
   let z=l.match(/^[^0-9]{0,2}?\s*([0-9]+(?:\.[0-9]+)?)\s*%\s*(.+?)$/);if(!z)return null;// sign may be read as + - – ~ or junk
   let t=z[2].replace(/[^a-z]/gi,'').toLowerCase().replace('critdamage','criticaldamage').replace('critchance','criticalchance').replace('healthregeneration','healthregen');
   let k=Object.keys(labels).find(k=>labels[k].replace(/ /g,'').toLowerCase()===t);
@@ -1708,7 +1711,7 @@ async function readPair(frame,box){
   for(let j of [false,true])lines.push(await recognize(crop(frame,box,j,zoom)));
   raw.push(lines.join('\n'));
   const [old,neo]=lines.map(l=>parseItem(l));
-  if(!old||!neo||!!old.h!==!!neo.h)continue;
+  if(!old||!neo||!(old.d&&neo.d||old.h&&neo.h))continue;// same kind of base value (Riot Shield adds Health to a Damage slot)
   if(pairs.some(([a,b])=>match(a,old)&&match(b,neo)))return {old,neo,raw};
   pairs.push([old,neo]);
  }
@@ -2616,8 +2619,9 @@ function homeControls(a){
   for(let i=1;i<blue.length;i++){
    const f=blue[i-1],au=blue[i],fw=(f.r-f.l)/w,aw=(au.r-au.l)/w,gap=(au.l-f.r)/w;
    if(fw>.09&&fw<.14&&aw>.05&&aw<.09&&gap>.008&&gap<.035){
-    const green=runs.filter(z=>z.k==='G'&&z.r<f.l&&z.l>w*.25);
-    hits.push({y,auto:(au.l+au.r)/2,forge:(f.l+f.r)/2,stackL:green.length?Math.min(...green.map(z=>z.l)):null});break}
+    // the card stack left of Forge Level: any age colour (Early-Modern green, Modern yellow, Medieval blue …)
+    let stackL=null;for(let x=Math.ceil(w*.25),n=0;x<f.l-w*.01;x++){const i=4*(y*w+x);if(isCol(p[i],p[i+1],p[i+2])){if(++n>=w*.012){stackL=x-n+1;break}}else n=0}
+    hits.push({y,auto:(au.l+au.r)/2,forge:(f.l+f.r)/2,stackL});break}
   }
  }
  if(hits.length<3)return null;
@@ -2637,6 +2641,21 @@ function startButton(a){
  const m=rows[Math.floor(rows.length/2)];return {x:m.x,y:m.y,w,h}
 }
 function regionHash(a,x,y,rw,rh){const c=canvas(48,24);ctx(c).drawImage(a,x,y,rw,rh,0,0,48,24);return ctx(c).getImageData(0,0,48,24).data}
+// The card stack left of Forge Level as a coarse map (card colour / dark outline / background), anchored on the
+// Forge Level button so it does not move with the stack. Shine on Modern cards, video noise and a one-cell shift are
+// tolerated, so «board full» is reached when no new cards land.
+function stackSig(a,hc){
+ const w=hc.w,c=canvas(48,24),g=ctx(c);g.drawImage(a,hc.forge.x-.33*w,hc.forge.y-.03*w,.26*w,.06*w,0,0,48,24);
+ const p=g.getImageData(0,0,48,24).data,out=new Int16Array(96);// per column: card-colour cells, dark (outline/icon) cells
+ for(let y=0;y<24;y++)for(let x=0;x<48;x++){const i=4*(y*48+x),r=p[i],gg=p[i+1],b=p[i+2],mx=Math.max(r,gg,b);
+  if(mx-Math.min(r,gg,b)>90)out[x]++;else if(mx<90)out[48+x]++}
+ return out
+}
+function sameStack(a,b){
+ if(!a||!b||a.length!==b.length)return false;
+ let best=1e9;for(const dx of [0,-1,1]){let d=0;for(let x=1;x<47;x++)d+=Math.abs(a[x]-b[x+dx])+Math.abs(a[48+x]-b[48+x+dx]);best=Math.min(best,d)}
+ return best<=100
+}
 async function loopClick(pt,label){
  const res=await helper('/click',{fx:pt.x/pt.w,fy:pt.y/pt.h,label,dry:auto.dry,team:!!team.running});// pets/mount checks are not limited by «Maks»
  debugLog({when:new Date().toISOString(),kind:'loop',label,point:{fx:pt.x/pt.w,fy:pt.y/pt.h},res});
@@ -2659,6 +2678,54 @@ function offlineReward(f){
  if(!dimSides(f))return null;const head=[.336,.36,.379].every(y=>{const [r,g,b]=pxw(f,.5,y);return r>45&&r<100&&g>50&&g<105&&b>70&&b<125});if(!head)return null;
  const [r,g,b]=pxw(f,.43,.594);return b>200&&r<130?{x:.5*f.width,y:Y(f,.594),w:f.width,h:f.height}:null
 }
+// ---- Auto Forge filter: set the substat checkboxes to the #1 build before Start ----
+// Fixed order of the filter list in the game (measured on the dialog, top to bottom).
+const AF_ORDER=['cc','cd','bl','rg','ls','dc','d','me','ra','as','sd','sc','h'];
+// Substats the #1 player of your weapon type builds: at least half a max roll in total; the other weapon type's damage never.
+function autoFilterWant(){
+ const m=metaNow(),C=GD.STAT_CAPS,kind=data.opt.kind==='ra'?'ra':'me';
+ return AF_ORDER.filter(k=>k!==(kind==='me'?'ra':'me')&&(+m.target[k]||0)>=.5*(C[k]||1))
+}
+// Checkbox rows of the filter list: a chain of boxes (green = ticked, navy = not) 49.6 ref-px apart at x .2506.
+// Only the chain that ends lowest counts, so the Keep rows above the Filter switch never mix in.
+function filterRows(f){
+ const w=f.width,sc=geo(f).scale,step=49.6*sc,p=ctx(f).getImageData(0,0,w,f.height).data,xs=[.241,.246,.2506,.255,.26].map(x=>Math.round(x*w));
+ const kind=y=>{let g=0,n=0;for(const x of xs){const i=4*(Math.round(y)*w+x),r=p[i],gg=p[i+1],b=p[i+2];if(gg>200&&r<170&&b<130)g++;else if(Math.abs(r-67)<16&&Math.abs(gg-73)<16&&Math.abs(b-90)<16)n++}return g>=2?'G':n>=3?'N':null};
+ const runs=[];let run=null;const y0=Math.ceil(Y(f,.25)),y1=Math.floor(Y(f,.6));
+ for(let y=y0;y<=y1;y++){const k=kind(y);if(k){if(run&&y-run.b<=2){run.b=y;run[k]++}else{if(run)runs.push(run);run={a:y,b:y,G:0,N:0};run[k]++}}}
+ if(run)runs.push(run);
+ const boxes=runs.filter(r=>r.b-r.a>=14*sc&&r.b-r.a<=40*sc&&r.a>y0+1&&r.b<y1-1).map(r=>({y:(r.a+r.b)/2,on:r.G>r.N}));
+ const chain=[];for(let i=boxes.length-1;i>=0;i--){if(chain.length&&Math.abs(chain[0].y-boxes[i].y-step)>step*.12)break;chain.unshift(boxes[i])}
+ return chain
+}
+// The Filter switch is on when its knob (right) is blue and the track (left) green.
+function filterSwitch(f){const k=pxw(f,.752,756/1846),t=pxw(f,.722,756/1846);return k[2]>200&&k[0]<120?true:t[1]>200&&t[0]<170&&t[2]<130?true:null}
+async function settleFilter(down){
+ let prev=null;
+ for(let i=0;i<6;i++){const f=await freshFrame();if(!f||!isAutoDialog(f))return null;const c=filterRows(f),sig=c.map(r=>Math.round(r.y)).join();
+  if(prev!==null&&sig===prev&&(c.length||down))return {f,c};prev=sig;
+  await tDrag(f,down?.33:.55,down?.56:.33)}
+ return null
+}
+async function setAutoFilter(){
+ const want=new Set(autoFilterWant()),L=GD.STAT_LABELS,todo=[];
+ txt('autostate','Runde: setter Auto Forge-filteret etter #1-bygget');
+ const tick=async(f,r,k)=>{const should=want.has(k);if(r.on===should)return;await sleep(pauseMs());await tClick(pt(.2506*f.width,r.y,f),'Filter '+(L[k]||k));todo.push((should?'+':'−')+(L[k]||k))};
+ // top: the Filter switch and Critical Chance (the first box under it)
+ let t=await settleFilter(true);if(!t)throw new Error('fant ikke toppen av filterlisten');
+ if(!filterSwitch(t.f)){await tClick(pt(.73*t.f.width,Y(t.f,756/1846),t.f),'Filter på');await sleep(800);t=await settleFilter(true);if(!t||!filterSwitch(t.f))throw new Error('fikk ikke slått på Filter')}
+ if(t.c.length<5)throw new Error('fant ikke filterlisten');
+ await tick(t.f,t.c[0],'cc');
+ // bottom: the last box is Health, the rest go up in the fixed order
+ const b=await settleFilter(false);if(!b||b.c.length<AF_ORDER.length-1)throw new Error('fant ikke bunnen av filterlisten');
+ const off=AF_ORDER.length-b.c.length;
+ for(let i=0;i<b.c.length;i++){const k=AF_ORDER[i+off];if(k!=='cc')await tick(b.f,b.c[i],k)}
+ // check
+ await sleep(600);const f=await freshFrame(),c=f?filterRows(f):[];
+ const bad=c.length===b.c.length?c.map((r,i)=>r.on!==want.has(AF_ORDER[i+off])?L[AF_ORDER[i+off]]:null).filter(Boolean):['listen flyttet seg'];
+ if(bad.length)throw new Error('stemmer ikke etterpå: '+bad.join(', '));
+ return todo
+}
 const WIDE_MSG='Spillvinduet er for bredt: spillet har lagt om skjermen, så appen finner ikke knappene. Gjør vinduet smalere (høyt og smalt, med svart over og under spillet).';
 async function loopStep(frame){
  if(!layoutOk(frame)){txt('autostate',WIDE_MSG);return}
@@ -2672,21 +2739,29 @@ async function loopStep(frame){
   const sb=!isPetsPage(frame)&&!isMountsDialog(frame)&&!isMenuPage(frame)&&!cardButtons(frame)?startButton(frame):null;
   const st=sb&&(now-loop.lastAuto<7000||isAutoDialog(frame,sb))?sb:null;
   if(st&&now-loop.lastStart>4000){
+   // once per session and whenever the #1 build changes: set the filter before Start
+   const fk=data.opt.autoFilter!==false&&isAutoDialog(frame,sb)?autoFilterWant().join():null;
+   if(fk&&loop.filterKey!==fk){loop.filterKey=fk;
+    try{const ch=await setAutoFilter();txt('filterstate','Filteret er satt etter #1-bygget'+(ch.length?' ('+ch.join(', ')+')':', ingen endringer')+'.')}
+    catch(e){if(e.message==='stopp')return;txt('filterstate','Kunne ikke sette filteret: '+e.message+'. Starter med filteret slik det er.')}
+    return}
    txt('autostate','Runde: trykker Start');loop.lastStart=now;loop.stackHash=null;
    await sleep(600);await loopClick({...st,w:frame.width,h:frame.height},'Start');return
   }
   const hc=homeControls(frame);
   if(!hc){txt('autostate','Runde: venter på forge-skjermen');return}
   if(hc.stack){
-   const hsh=regionHash(frame,hc.stack.x-.06*hc.w,hc.stack.y-.03*hc.h,.3*hc.w,.06*hc.h);
-   if(!loop.stackHash||!sameFrame(hsh,loop.stackHash)){loop.stackHash=hsh;loop.stackSince=now}
-   const left=Math.ceil((wait-(now-loop.stackSince))/1000);
-   if(left>0){txt('autostate','Runde: forger, venter til brettet er fullt ('+left+' s uten endring)');return}
+   const hsh=stackSig(frame,hc);
+   if(!loop.stackHash||!sameStack(hsh,loop.stackHash)){loop.stackHash=hsh;loop.stackSince=now}
+   // fallback: if the picture never settles (animation, video noise), open the cards after at most 40 s anyway
+   if(!loop.stackSeen)loop.stackSeen=now;
+   const left=Math.ceil((wait-(now-loop.stackSince))/1000),cap=Math.max(40000,4*wait)-(now-loop.stackSeen);
+   if(left>0&&cap>0){txt('autostate','Runde: forger, venter til brettet er fullt ('+left+' s uten endring, senest om '+Math.ceil(cap/1000)+' s)');return}
    if(now-loop.lastStack<4000)return;
-   txt('autostate','Runde: åpner kortene');loop.lastStack=now;loop.emptyAutos=0;
+   txt('autostate','Runde: åpner kortene');loop.lastStack=now;loop.emptyAutos=0;loop.stackSeen=0;
    await loopClick({...hc.stack,w:hc.w,h:hc.h},'Kortbunke');return
   }
-  loop.stackHash=null;
+  loop.stackHash=null;loop.stackSeen=0;
   if(now-loop.lastStart<15000||now-loop.lastAuto<8000){txt('autostate','Runde: venter på at Auto kommer i gang');return}
   const due=['pet','mount'].filter(k=>team[k].force||team[k].on&&team.rounds%Math.max(1,team[k].every)===0&&!team.ranAt[k+team.rounds]);
   if(due.length){for(const k of due){team[k].force=false;team.ranAt[k+team.rounds]=1}await teamRun(due);return}
@@ -3360,6 +3435,7 @@ $('fairylevel').onchange=()=>{if(!data.opt.fairy)return;record();data.opt.fairy=
 function metaView(){
  const m=metaNow(),L=GD.STAT_LABELS,top=Object.entries(m.target).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(L[k]||k)+' '+fmt(v)+' %').join(' · ');
  $('metainfo').innerHTML='<b>Mål: #1-spilleren ('+(data.opt.kind==='ra'?'ranged':'melee')+(m.players.length?', server '+m.players[0]+', forge level '+(m.fl??'?')+', Power '+powerTxt(m.power[0]):'')+'):</b> '+top+(m.fairy?'<br><span class="small">#1 bruker fairyen '+esc(m.fairy.name)+' Lv '+m.fairy.level+(m.fairy.name==='Tira'?'. Skaden Tira gir, er trukket fra målet.':'.')+'</span>':'')+'<br><span class="small">Kilde: forgemaster.pro, #1 på hver server · '+esc(m.date)+(data.meta?'':' (innebygd)')+' · '+(metaOn()?'i bruk':'velg profilen «Meta (topspillere)» øverst for å bruke den')+'</span>';
+ const L2=GD.STAT_LABELS;$('autofilter').checked=data.opt.autoFilter!==false;$('filterwant').innerHTML='Filteret blir: '+autoFilterWant().map(k=>esc(L2[k]||k)).join(', ')+'. Resten hukes av.';
  $('metamix').value=data.opt.metaMix??75;txt('metamixout',(data.opt.metaMix??75)+' %')
 }
 async function refreshMeta(quiet){
@@ -3374,6 +3450,7 @@ function syncProfile(){$('profile').value=data.opt.profile||'balanced';$('custom
 $('profile').onchange=()=>{record();data.opt.profile=$('profile').value;logChange('settings','Profil: '+E.PROFILES[data.opt.profile].label);syncProfile();metaView();recompute()};
 $('metamix').oninput=()=>{data.opt.metaMix=Math.max(0,Math.min(100,+$('metamix').value||0));txt('metamixout',data.opt.metaMix+' %');save();recompute()};
 $('metanow').onclick=()=>refreshMeta(false);
+$('autofilter').onchange=()=>{data.opt.autoFilter=$('autofilter').checked;loop.filterKey=null;save();metaView()};
 $('customAttack').oninput=()=>txt('customOut',$('customAttack').value+' % skade');
 $('customAttack').onchange=()=>{data.opt.customAttack=+$('customAttack').value;recompute()};
 window.addEventListener('pagehide',stop);
