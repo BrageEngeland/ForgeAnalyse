@@ -47,7 +47,7 @@ main{padding:18px;max-width:1100px}header{margin-bottom:15px}#page0,footer,heade
 #profile{padding:6px 10px;font-size:13px;border-radius:20px}#customWrap{display:flex;gap:8px;align-items:center}
 .adv>summary{color:var(--muted)}#debuglog{max-height:260px}
 </style>
-<main><header><div class="brand row"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M4 4h28v28H4z" fill="#88e0bf" rx="7"/><path d="M9 11h18l-3.5 4H13v3h8l-3.5 4H13v4H9z" fill="#112621"/></svg>Forgeanalyse 4.0</div><div class="row"><select id="profile" aria-label="Optimaliseringsprofil"><option value="balanced">Balansert</option><option value="dps">Maks DPS</option><option value="survival">Maks overlevelse</option><option value="custom">Egne vekter</option></select><span id="customWrap" hidden><input id="customAttack" type="range" min="0" max="100" step="5"><small id="customOut"></small></span></div></header>
+<main><header><div class="brand row"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M4 4h28v28H4z" fill="#88e0bf" rx="7"/><path d="M9 11h18l-3.5 4H13v3h8l-3.5 4H13v4H9z" fill="#112621"/></svg>Forgeanalyse 4.0</div><div class="row"><select id="profile" aria-label="Optimaliseringsprofil"><option value="balanced">Balansert</option><option value="dps">Maks DPS</option><option value="survival">Maks overlevelse</option><option value="custom">Egne vekter</option><option value="meta">Meta (topspillere)</option></select><span id="customWrap" hidden><input id="customAttack" type="range" min="0" max="100" step="5"><small id="customOut"></small></span></div></header>
 <section class="box source"><div class="spread"><div class="row"><button class="main" id="start">Velg spillvindu</button><button id="stop" hidden>Stopp deling</button><button id="refresh" hidden>Les på nytt</button><label class="btn" for="file">Åpne bilde</label><button id="miniView">Minivindu</button><input id="file" type="file" accept="image/png,image/webp,image/jpeg" hidden></div><label class="small"><input type="checkbox" id="voice"> Les opp rådene</label></div>
 <details id="autoBox" class="adv"><summary>Klikk-hjelper · <span id="autostate" class="gold">Av</span></summary>
 <p>Start hjelperen i Terminal: <code>python3 tools/forge_clicker.py --live --max 300</code> og lim inn nøkkelen. «Automatikk på» styrer alt automatisk: forge-runden (Forge-fanen), pets-sjekken (Pets) og mount-sjekken (Mount). Upgrade, Summon og Forge Level trykkes aldri. Automatisering kan bryte spillets vilkår.</p>
@@ -74,6 +74,7 @@ main{padding:18px;max-width:1100px}header{margin-bottom:15px}#page0,footer,heade
 <div id="combo"></div><button id="commit" hidden>Jeg har byttet til dette laget</button></div>
 <section id="page1" hidden>
 <div class="stack"><div class="box"><div class="spread"><h2>Utstyrt nå</h2><button id="syncequip">Les utstyrte pets og mount fra spillet</button></div><p>Dette er fasiten de andre fanene sammenligner mot. Forge-runden oppdaterer utstyret når den ser det i spillet. Pets- og mount-sjekken oppdaterer det som er på.</p><div id="equipview"></div><p class="small" id="syncstate"></p></div>
+<div class="box"><div class="spread"><h2>Fairy</h2><div class="row"><select id="fairy" aria-label="Fairy du har på"><option value="">Ingen</option><option>Tira</option><option>Lora</option><option>Mira</option></select><input id="fairylevel" type="number" min="1" max="20" step="1" value="1" style="width:70px" aria-label="Fairy-level"></div></div><p>Fairies låses opp på 10-1 (Underworld), og du har én om gangen. Fairyen du har på, regnes inn i alle råd: forge-runden, pets og mount. Sesongen slutter 28.12.2026, og da forsvinner fairyen.</p><div id="fairyadvice"></div></div>
 <div class="box"><div class="spread"><h2>Samling</h2><div class="row"><button id="undo2" disabled>Angre</button><button id="exportinv">Eksporter</button><label class="btn" for="importinv">Importer</label><input id="importinv" type="file" accept="application/json,.json" hidden></div></div>
 <p>Alt du eier, med egen ID per kort. To like pets regnes som to kort. Råd endrer aldri inventaret – bare knappene «Jeg byttet», «Jeg slo sammen» og endringer her gjør det.</p>
 <div id="invlist"></div>
@@ -84,13 +85,13 @@ main{padding:18px;max-width:1100px}header{margin-bottom:15px}#page0,footer,heade
 <div class="box"><div class="spread"><h2>Automatisk mount-sjekk</h2><button id="mountnow">Sjekk mount nå</button></div>
 <p>Åpner Mounts, leser mounts av beste rarity og én under, finner beste mount for builden din og trykker Equip. Kjøres mellom forge-runder. Når automatikken er på og et mount-kort du har åpent gir BYTT, trykker appen Equip selv.</p>
 <div class="actions"><label class="small"><input type="checkbox" id="mountauto"> Automatisk</label><label class="small">hver <input id="mountevery" type="number" min="1" max="500" value="10" style="width:64px"> forge-runde</label></div>
-<p class="small" id="mountstate"></p><div id="mountscan"></div></div>
+<p class="small" id="mountstate"></p><div id="mountupgrade"></div><div id="mountscan"></div></div>
 <div class="box"><h2>Mount Summon</h2><div class="edit"><label for="ml">Nivå</label><input id="ml" type="number" min="1" max="100"><label for="mp">Fremgang av 20</label><input id="mp" type="number" min="0" max="19"><label for="keys">Nøkler</label><input id="keys" type="number" min="0"><label for="price">Pris per mount</label><input id="price" type="number" min="1"></div><div id="mountplan"></div></div></div></section>
 <section id="page2" hidden>
 <div class="box" style="margin-bottom:14px"><div class="spread"><h2>Automatisk pets-sjekk</h2><button id="petnow">Sjekk pets nå</button></div>
 <p>Åpner Pets, leser pets av beste rarity og én under (lavere hoppes over på fargen), finner de 3 som gir best build og bytter (Remove, deretter Equip). Kjøres mellom forge-runder. Når automatikken er på og et pet-kort du har åpent gir BYTT, tar appen av det peten det erstatter og setter dette på.</p>
 <div class="actions"><label class="small"><input type="checkbox" id="petauto"> Automatisk</label><label class="small">hver <input id="petevery" type="number" min="1" max="500" value="10" style="width:64px"> forge-runde</label></div>
-<p class="small" id="petstate"></p><div id="petscan"></div></div>
+<p class="small" id="petstate"></p><div id="petupgrade"></div><div id="petscan"></div></div>
 <div class="grid" id="ready">
 <div class="box"><div class="spread"><h2>Klekket</h2><small>Antall</small></div><div id="donerows"></div>
 <p>Oppdater antallet selv. Du kan åpne samme kort flere ganger uten at det telles på nytt.</p></div>
@@ -115,6 +116,7 @@ main{padding:18px;max-width:1100px}header{margin-bottom:15px}#page0,footer,heade
 <div class="box"><div class="spread"><h2>Automatisk forge-runde</h2><label class="small"><input type="checkbox" id="autoloop"> På</label></div>
 <p>Trykker Auto og Start med innstillingene i spillet, venter til brettet er fullt, går gjennom kortene (Equip hvis builden blir bedre, ellers Sell) og starter på nytt. Krever «Automatikk på» i Klikk-hjelper. Nytt våpen som bør tas i bruk, stopper runden.</p>
 <div class="edit"><label for="autowait">Brettet er fullt etter (s uten endring)</label><input id="autowait" type="number" min="3" max="60" step="1" value="8"></div><p class="small" id="loopstate"></p></div>
+<div class="box"><div class="spread"><h2>Bygg mot meta</h2><button id="metanow">Hent ny meta</button></div><p>Med profilen «Meta (topspillere)» vurderes hvert kort både i builden din nå og i en build som allerede har substat-summene til #1-spilleren med samme våpentype (høyest Power på forgemaster.pro). Forge-runden bruker det samme rådet.</p><p class="small" id="metainfo"></p><div class="edit"><label for="metamix">Bygg mot meta (hvor mye meta-builden teller)</label><span class="row"><input id="metamix" type="range" min="0" max="100" step="5" value="75"><small id="metamixout">75 %</small></span></div><p class="small" id="metastate"></p></div>
 <section class="box" id="pair"><div class="spread"><h2 id="heading">Utstyr</h2><span class="badge" id="tag">Fra bildet ditt</span></div>
 <div id="loading" hidden></div><div id="result"></div>
 <div id="fix" hidden><p id="why"></p><select id="resolve"></select><button id="useSlot">Bruk lest utstyr i dette feltet</button></div>
@@ -725,9 +727,16 @@ wasm-feature-detect
   // g = 1.01 (Eternal 1.02). A merged pet gives all its XP (base + spent).
   const PET_XP_BASE = { Common: 100, Rare: 500, Epic: 7000, Legendary: 150000, Ultimate: 750000, Mythic: 1600000, Heroic: 4000000, Infinite: 10000000, Eternal: 25000000 };
   const PET_XP_GROWTH = r => (r === 'Eternal' ? 1.02 : 1.01);
+  // Mount XP (merging other mounts; forgemaster.pro/mounts/leveling.html, checked against the Common and Eternal tables):
+  // L -> L+1 costs round(base x growth^L).
+  const MOUNT_XP_BASE = { Common: 100, Rare: 300, Epic: 900, Legendary: 2700, Ultimate: 8100, Mythic: 24300, Heroic: 72900, Infinite: 218700, Eternal: 656100 };
+  const MOUNT_XP_GROWTH = r => (r === 'Eternal' ? 1.045 : 1.033);
 
   const SOURCES = [
     { topic: 'Substat-tak og additive bonuser', url: 'https://forgemaster.pro/stats/substats.html', status: 'verifisert mot profilpanelet i spillet (summene stemmer)' },
+    { topic: 'Pet- og mount-XP', url: 'https://forgemaster.pro/pets/leveling.html', status: 'XP per level for pets og mounts, kontrollert mot tabellene 18.12.2026' },
+    { topic: 'Fairies', url: 'https://forgemaster.pro/cosmetics/fairies.html', status: 'sesong til 28.12.2026, formel fra nettstedet (stemmer med toppbyggene)' },
+    { topic: 'Meta (topspillere)', url: 'https://forgemaster.pro/live/top-builds.html', status: 'byggene til #1 på hver server, hentet 18.12.2026' },
     { topic: 'Våpen og melee/ranged', url: 'https://forgemaster.pro/equipment/weapons.html', status: 'liste hentet 17.12.2026' },
     { topic: 'Pet-grunnverdier og typer', url: 'https://forgemaster.pro/pets/pets.html', status: 'verifisert for Genie, Spectral Tiger og Enchanted Elk' },
     { topic: 'Pet-vekst 1,01 per nivå og XP', url: 'https://forgemaster.pro/pets/leveling.html', status: 'vekst verifisert (Genie Lv1/Lv44); XP er utledet, ikke verifisert' },
@@ -746,7 +755,19 @@ wasm-feature-detect
 
   // Weapons by age and type (melee 'me' / ranged 'ra'), from forgemaster.pro/equipment/weapons.html (17.12.2026).
   const WEAPONS = {"Axe": ["Primitive", 'me'], "Blowgun": ["Primitive", 'ra'], "Branch": ["Primitive", 'me'], "Club": ["Primitive", 'me'], "Rock": ["Primitive", 'ra'], "Slinger": ["Primitive", 'ra'], "Bone": ["Primitive", 'me'], "Sword & Shield": ["Medieval", 'me'], "Spear & Shield": ["Medieval", 'me'], "Scythe": ["Medieval", 'me'], "War Hammer": ["Medieval", 'me'], "Bow": ["Medieval", 'ra'], "Katana": ["Medieval", 'me'], "Tomahawk": ["Medieval", 'ra'], "Crossbow": ["Early-Modern", 'ra'], "Musket": ["Early-Modern", 'ra'], "Executioner": ["Early-Modern", 'me'], "Dual Pistols": ["Early-Modern", 'ra'], "Pirate Sword": ["Early-Modern", 'me'], "Rapier": ["Early-Modern", 'me'], "AK": ["Modern", 'ra'], "Baton": ["Modern", 'me'], "Knuckle Dusters": ["Modern", 'me'], "M4": ["Modern", 'ra'], "Riot Shield": ["Modern", 'me'], "Sniper": ["Modern", 'ra'], "Uzi": ["Modern", 'ra'], "Wrench": ["Modern", 'me'], "Blaster": ["Space", 'ra'], "Robot Sword": ["Space", 'me'], "Saber": ["Space", 'me'], "Space Gun": ["Space", 'ra'], "Space Pistol": ["Space", 'ra'], "Double Saber": ["Interstellar", 'me'], "Ionic Blaster": ["Interstellar", 'ra'], "Isobaric Cutter": ["Interstellar", 'me'], "Light & Shield": ["Interstellar", 'me'], "Plasma Rifle": ["Interstellar", 'ra'], "Ray Gun": ["Interstellar", 'ra'], "Projected Cutlass": ["Multiverse", 'me'], "Spearsh": ["Multiverse", 'me'], "Trident": ["Multiverse", 'me'], "Virtual Bow": ["Multiverse", 'ra'], "Virtual Gun": ["Multiverse", 'ra'], "Virtual Sword": ["Multiverse", 'me'], "Black Bow": ["Quantum", 'ra'], "Black Gun": ["Quantum", 'ra'], "Black Hammer": ["Quantum", 'me'], "Black Spear": ["Quantum", 'me'], "Black Staff": ["Quantum", 'ra'], "Black Sword & Shield": ["Quantum", 'me'], "Infernal Trident": ["Underworld", 'ra'], "Abyssal Fork": ["Underworld", 'ra'], "Soulpiercer": ["Underworld", 'me'], "Doom Mace": ["Underworld", 'me'], "Shadow Scimitar": ["Underworld", 'me'], "Angelic Pitchfork": ["Divine", 'me'], "Dragon Dagger": ["Divine", 'me'], "Serpent Sword": ["Divine", 'me'], "Siren's Song": ["Divine", 'me'], "Staff": ["Divine", 'ra'], "Staff Of Wisdom": ["Divine", 'ra'], "Phoenix Blade": ["Heroic", 'me'], "Ember Axe": ["Heroic", 'me'], "Phoenix Bow": ["Heroic", 'ra'], "Ember Hammer": ["Heroic", 'me'], "Flamefang": ["Heroic", 'me'], "Torch of Rebirth": ["Heroic", 'ra'], "Astral Spear": ["Infinite", 'me'], "Starlight Sword": ["Infinite", 'me'], "Gravity Hammer": ["Infinite", 'me'], "Comet Bow": ["Infinite", 'ra'], "Orbit Scepter": ["Infinite", 'ra'], "Bloom Staff": ["Eternal", 'ra'], "Leafblade": ["Eternal", 'me'], "Sylvan Bow": ["Eternal", 'ra'], "Thorn Sickle": ["Eternal", 'me'], "Seedburst Mace": ["Eternal", 'me']};
-  const GameData = { WEAPONS, STAT_LABELS, STAT_CAPS, RARITIES, PETS, MOUNTS, PET_TYPES, GROWTH, MAX_LEVEL, PET_XP_BASE, PET_XP_GROWTH, SOURCES, ASSUMPTIONS };
+  // Top player of each server (31 builds): weapon type, forge level, Power and substat totals in %.
+  // From forgemaster.pro/live/top-builds.html, read 18.12.2026 (game 2.12.1). The helper can fetch a newer list.
+  const META_SNAPSHOT = { source: 'https://forgemaster.pro/live/top-builds.html', date: '2026-12-18', players: [{"s":47,"k":"me","fl":50,"p":1.31e+17,"st":{"me":211.3,"as":172.3,"ls":16.7,"dc":38.1,"d":210.0,"h":143.9},"f":["Tira",20]},{"s":1,"k":"me","fl":50,"p":9.79e+16,"st":{"me":355.7,"as":114.3,"ls":73.2,"dc":49.5,"cd":6.7,"d":45.0,"h":37.2},"f":["Tira",20]},{"s":61,"k":"me","fl":48,"p":8.06e+16,"st":{"me":89.8,"ra":13.2,"as":89.3,"ls":9.6,"dc":49.8,"cc":22.2,"cd":106.7,"d":23.9,"h":14.2,"rg":4.4},"f":["Lora",20]},{"s":8,"k":"me","fl":50,"p":6.12e+16,"st":{"me":197.3,"as":90.8,"ls":86.3,"dc":52.2,"d":135.0,"h":90.9},"f":["Tira",20]},{"s":7,"k":"me","fl":49,"p":5.63e+16,"st":{"me":250.5,"as":194.8,"ls":16.3,"dc":64.2,"d":6.6,"h":4.6,"rg":1.2},"f":["Tira",20]},{"s":20,"k":"me","fl":50,"p":5.44e+16,"st":{"me":188.5,"as":122.5,"ls":57.2,"dc":41.4,"d":159.5,"h":102.8},"f":["Tira",20]},{"s":48,"k":"ra","fl":50,"p":5.44e+16,"st":{"as":94.0,"ls":46.8,"dc":64.0,"cc":7.1,"cd":56.8,"d":165.0,"h":117.9,"sd":11.5},"f":["Tira",20]},{"s":42,"k":"me","fl":49,"p":5.4e+16,"st":{"me":355.0,"as":64.8,"ls":68.4,"dc":55.8,"d":79.1,"h":57.2},"f":["Tira",20]},{"s":40,"k":"me","fl":50,"p":5.37e+16,"st":{"me":400.8,"as":26.3,"ls":39.4,"dc":6.8,"cd":68.5,"d":33.1,"h":13.3,"bl":1.1,"sd":14.9},"f":["Lora",20]},{"s":27,"k":"me","fl":49,"p":4.28e+16,"st":{"me":228.5,"as":180.9,"ls":38.1,"dc":70.8,"d":118.9,"h":74.2},"f":["Tira",20]},{"s":41,"k":"me","fl":48,"p":2.77e+16,"st":{"ra":12.0,"as":96.6,"ls":47.3,"cc":44.4,"cd":158.7,"d":15.0,"h":12.9,"rg":3.4,"sd":21.5,"sc":5.0},"f":["Tira",20]},{"s":9,"k":"me","fl":47,"p":2.11e+16,"st":{"me":314.0,"as":184.0,"ls":72.3,"dc":54.6,"cc":11.9,"d":74.4,"h":40.8},"f":["Tira",20]},{"s":32,"k":"me","fl":46,"p":2.03e+16,"st":{"me":70.8,"ra":6.3,"as":33.6,"dc":47.3,"cc":32.6,"cd":147.4,"d":41.2,"h":14.4,"bl":6.6,"sd":29.5},"f":["Tira",20]},{"s":54,"k":"ra","fl":48,"p":1.84e+16,"st":{"as":170.3,"ls":28.0,"dc":46.2,"cc":77.4,"cd":230.6,"d":10.1,"sd":20.2},"f":["Lora",20]},{"s":23,"k":"me","fl":45,"p":1.68e+16,"st":{"me":293.2,"as":211.4,"ls":29.3,"dc":70.5,"d":90.0,"h":69.1},"f":["Tira",20]},{"s":44,"k":"me","fl":43,"p":1.4e+16,"st":{"me":237.4,"as":143.1,"ls":38.0,"dc":27.1,"d":80.5,"h":44.6},"f":["Tira",20]},{"s":55,"k":"me","fl":46,"p":1.31e+16,"st":{"me":86.3,"as":62.0,"ls":53.5,"dc":40.2,"cc":7.3,"cd":45.6,"d":65.0,"h":21.3,"rg":1.2,"bl":6.6},"f":["Tira",20]},{"s":60,"k":"me","fl":43,"p":1.17e+16,"st":{"me":178.1,"as":229.2,"ls":51.3,"dc":63.7,"d":2.8,"sd":11.0},"f":["Lora",20]},{"s":49,"k":"me","fl":41,"p":6610000000000000.0,"st":{"me":282.3,"ra":14.3,"as":65.1,"ls":17.4,"dc":48.0,"d":107.0,"h":55.0,"sd":4.9},"f":["Tira",20]},{"s":56,"k":"me","fl":43,"p":6060000000000000.0,"st":{"me":160.2,"as":151.9,"ls":62.2,"dc":84.9,"d":90.0,"h":63.0,"sc":5.7},"f":["Tira",20]},{"s":46,"k":"me","fl":39,"p":3530000000000000.0,"st":{"me":302.7,"as":144.9,"ls":43.6,"dc":75.3,"h":9.8},"f":["Lora",20]},{"s":53,"k":"ra","fl":39,"p":1010000000000000.0,"st":{"me":17.2,"ra":3.9,"as":218.1,"ls":4.8,"dc":48.6,"cc":3.3,"cd":93.9,"d":14.7,"h":11.5,"rg":2.9,"bl":3.1,"sd":33.6},"f":["Lora",2]},{"s":59,"k":"ra","fl":22,"p":637000000000000.0,"st":{"me":47.3,"as":90.7,"ls":93.0,"dc":43.2,"cc":27.1,"cd":131.5,"rg":1.1,"sd":27.8},"f":["Lora",10]},{"s":58,"k":"me","fl":30,"p":492000000000000.0,"st":{"me":108.8,"as":246.9,"ls":70.5,"dc":55.2,"cd":69.4,"d":44.8,"h":27.7,"bl":2.3},"f":["Tira",20]},{"s":62,"k":"me","fl":22,"p":19300000000000.0,"st":{"me":71.6,"as":23.1,"ls":79.4,"dc":38.2,"cc":30.0,"cd":25.3,"d":2.5,"h":11.6,"sd":23.6,"sc":2.8},"f":["Lora",12]},{"s":64,"k":"ra","fl":22,"p":10700000000000.0,"st":{"me":60.7,"ra":10.2,"as":29.2,"ls":37.4,"dc":30.8,"cc":13.7,"cd":67.1,"d":38.6,"h":10.3,"rg":6.6,"sd":14.1,"sc":5.4},"f":["Lora",10]},{"s":66,"k":"ra","fl":22,"p":5230000000.0,"st":{"ra":3.4,"as":113.8,"ls":30.9,"dc":43.5,"cc":44.3,"cd":159.9,"d":26.2,"sc":6.0},"f":["Lora",1]},{"s":65,"k":"me","fl":32,"p":2210000000.0,"st":{"me":205.1,"as":114.5,"ls":13.4,"dc":43.1,"cc":9.6,"cd":63.5,"rg":9.0,"sc":2.0},"f":["Lora",1]},{"s":69,"k":"me","fl":26,"p":745000000.0,"st":{"me":162.0,"as":164.8,"ls":57.0,"dc":16.9,"cc":6.9,"d":7.5,"h":56.3,"rg":1.9,"sd":17.1},"f":["Lora",1]},{"s":67,"k":"me","fl":28,"p":388000000.0,"st":{"me":202.3,"as":105.0,"ls":28.1,"dc":70.1,"d":51.5,"h":57.3},"f":["Tira",1]},{"s":68,"k":"me","fl":20,"p":46200000.0,"st":{"me":101.2,"ra":1.7,"ls":25.8,"dc":16.3,"cc":9.5,"cd":166.0,"d":12.8,"h":6.8,"rg":7.7,"bl":3.9},"f":["Lora",1]}] };
+  // Fairies (seasonal event 3.11.–28.12.2026, unlock at stage 10-1, one at a time, max level 20). From
+  // forgemaster.pro/cosmetics/fairies.html and live/now.html (the site's reading of the formula, matches the top builds):
+  // bonus = floor(source stat / step) x (base + perLevel x (level - 1)), capped. Values change per season.
+  const FAIRIES = {
+    season: { ends: '2026-12-28', source: 'https://forgemaster.pro/cosmetics/fairies.html' },
+    Tira: { maxLevel: 20, effect: { stat: 'd', source: 'h', step: 10, base: 5.5, perLevel: 0.5 }, text: 'Damage for hver 10 % Health' },
+    Lora: { maxLevel: 20, effect: { stat: 'fifth', base: 30, perLevel: 10 }, text: 'skade på hvert 5. angrep' },
+    Mira: { maxLevel: 20, effect: { stat: 'critTaken', source: 'sc', step: 4, base: 4.5, perLevel: 0.5, cap: 70 }, text: 'mindre skade fra fiendens crit per 4 % Skill Cooldown' }
+  };
+  const GameData = { FAIRIES, META_SNAPSHOT, WEAPONS, STAT_LABELS, STAT_CAPS, RARITIES, PETS, MOUNTS, PET_TYPES, GROWTH, MAX_LEVEL, PET_XP_BASE, PET_XP_GROWTH, MOUNT_XP_BASE, MOUNT_XP_GROWTH, SOURCES, ASSUMPTIONS };
   root.GameData = GameData;
   if (typeof module !== 'undefined' && module.exports) module.exports = GameData;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -768,7 +789,8 @@ wasm-feature-detect
     balanced: { label: 'Balansert', pve: 0.60, pvp: 0.55 },
     dps: { label: 'Maks DPS', pve: 1, pvp: 1 },
     survival: { label: 'Maks overlevelse', pve: 0, pvp: 0 },
-    custom: { label: 'Egne vekter', pve: null, pvp: null }
+    custom: { label: 'Egne vekter', pve: null, pvp: null },
+    meta: { label: 'Meta (topspillere)', pve: 0.60, pvp: 0.55 }
   };
   function weights(o) {
     const p = PROFILES[o.profile] || PROFILES.balanced;
@@ -789,17 +811,30 @@ wasm-feature-detect
 
   // Base values that are not on the equipped cards (hero, skills, other bonuses).
   // Derived from the totals shown in the game so nothing is counted twice.
+  // Fairy bonus (o.fairy = the fairy you have on, {name, level}; G.FAIRIES has the formulas). Tira: Damage % per 10 %
+  // Health, so it is worked out from the build being evaluated. Lora: damage on every 5th attack.
+  function fairyBonus(f, s) {
+    const F = (G.FAIRIES || {})[f && f.name], out = { d: 0, fifth: 0 };
+    if (!F) return out;
+    const e = F.effect, lv = Math.max(1, Math.min(F.maxLevel || 20, +f.level || 1)), per = e.base + e.perLevel * (lv - 1);
+    let v = e.source ? Math.floor(((s && s[e.source]) || 0) / e.step + 1e-9) * per : per;
+    if (e.cap != null) v = Math.min(v, e.cap);
+    if (e.stat in out) out[e.stat] = v;
+    return out;
+  }
   function anchor(eq, o) {
-    const s = stats(eq);
+    const s = stats(eq); s.d += fairyBonus(o.fairy, s).d;
     return { d: o.dmg / (1 + s.d / 100) / (1 + s[o.kind] / 100) - sum(eq, 'd'), h: o.hp / (1 + s.h / 100) - sum(eq, 'h') };
   }
 
   function evaluate(eq, o, base, kind = o.kind, skills = o.skills || []) {
-    const s = stats(eq);
+    const s = stats(eq), fNow = fairyBonus(o.fairy, s), fEval = o.fairyTest !== undefined ? fairyBonus(o.fairyTest, s) : fNow;
+    s.d += fEval.d;
+    const fifth = (o.fifth ?? 60) - fairyBonus(o.fairy, null).fifth + fEval.fifth; // the 5th-attack total from the game already has the fairy you wear
     const d = Math.max(1, base.d + sum(eq, 'd')) * (1 + s.d / 100) * (1 + s[kind] / 100);
     const h = Math.max(1, base.h + sum(eq, 'h')) * (1 + s.h / 100);
     const cc = chance(s.cc), dc = chance(s.dc), iv = interval(s.as), crit = 1 + cc * (s.cd + (o.extra ?? 20)) / 100;
-    const rate = crit * (1 + dc) * (1 + (o.fifth ?? 60) / 500) / iv;
+    const rate = crit * (1 + dc) * (1 + fifth / 500) / iv;
     const ss = 1 + s.sd / 100, sd = ss * (1 + s.d / 100) * 1e6, sh = ss * (1 + s.h / 100) * 1e6;
     const pets = PET_SLOTS.filter(i => eq[i]).length, mount = eq[MOUNT_SLOT] ? 1 : 0;
     const arenaHp = 1 + 0.5 * pets + 0.5 * (o.skillCount ?? 3) + 2 * mount;
@@ -836,9 +871,116 @@ wasm-feature-detect
     };
   }
   // Hypothetical swap. Never mutates eq.
+  // With o.meta = { target: {stat: %}, mix: 0..1 } the swap is also valued as if the build already had the meta
+  // substat totals (what is missing up to the target is added to both sides). total then mixes the two:
+  // (1 - mix) x the gain now + mix x the gain in the meta build. r.now and r.meta keep both numbers.
   function compareSwap(eq, slot, item, o, kind = o.kind, base = anchor(eq, o)) {
     const next = eq.slice(); next[slot] = item;
-    return delta(evaluate(eq, o, base), evaluate(next, o, base, kind));
+    return mixedDelta(eq, eq, next, o, base, kind);
+  }
+  const metaOn = o => !!(o.meta && o.meta.target);
+  // Share of the meta build in the mix: default 0.75, clamped to 0..1, NaN -> default.
+  function metaMix(o) { const mx = +(o.meta.mix ?? 0.75); return Math.min(1, Math.max(0, Number.isFinite(mx) ? mx : 0.75)); }
+  // Stats missing from ref up to the meta target. o.meta.gap (optional) fixes it, e.g. to compare teams on different gear.
+  function metaGap(ref, o) {
+    if (o.meta.gap && typeof o.meta.gap === 'object') return o.meta.gap;
+    const s = stats(ref), gap = {};
+    for (const k of KEYS) { const t = +o.meta.target[k] || 0; if (t > s[k]) gap[k] = t - s[k]; }
+    return gap;
+  }
+  // Build a -> build b. With o.meta the meta-build delta (gap item from ref) is mixed into total like compareSwap.
+  function mixedDelta(ref, a, b, o, base, kind = o.kind) {
+    const r = delta(evaluate(a, o, base), evaluate(b, o, base, kind));
+    if (!metaOn(o)) return r;
+    // the virtual item goes at a fixed index past the pet slots, the same on both sides
+    const v = { stats: metaGap(ref, o) }, at = Math.max(12, a.length, b.length), add = x => { const y = x.slice(); y[at] = v; return y; };
+    const m = delta(evaluate(add(a), o, base), evaluate(add(b), o, base, kind)), mix = metaMix(o);
+    return { ...r, now: r.total, meta: m.total, total: (1 - mix) * r.total + mix * m.total };
+  }
+  // Ranking function for whole builds. value(g) -> {rank, sc, ms}: sc = real evaluation, ms = meta-build evaluation.
+  // Without o.meta: rank = sc.score (raw score, exactly as before) and ms = null.
+  // With o.meta: rank = (1-mix)*score(g)/score(ref) + mix*scoreMeta(g)/scoreMeta(ref), where the gap item is computed
+  // once from ref (the equipped build), so every candidate is compared on the same footing. rank(ref) = 1.
+  function metaValue(ref, o, base = anchor(ref, o), kind = o.kind) {
+    if (!metaOn(o)) return (g, k = kind) => { const sc = evaluate(g, o, base, k); return { rank: sc.score, sc, ms: null }; };
+    const v = { stats: metaGap(ref, o) }, at = Math.max(12, ref.length), mix = metaMix(o);
+    const add = x => { const y = x.slice(); y[at] = v; return y; };
+    const s0 = evaluate(ref, o, base, kind).score, m0 = evaluate(add(ref), o, base, kind).score;
+    const value = (g, k = kind) => {
+      const sc = evaluate(g, o, base, k), ms = evaluate(add(g), o, base, k);
+      return { rank: (1 - mix) * sc.score / s0 + mix * ms.score / m0, sc, ms };
+    };
+    value.ref = { score: s0, meta: m0, mix };
+    return value;
+  }
+  // Score change from wearing fairy `name` at `level` instead of the current one (o.fairy). With o.meta the
+  // meta-build value is mixed in like for gear.
+  function fairyGain(eq, o, name, level, base = anchor(eq, o)) {
+    const test = { ...o, fairyTest: name ? { name, level } : null }, bonus = fairyBonus({ name, level }, stats(eq));
+    const r = delta(evaluate(eq, o, base), evaluate(eq, test, base)), out = { ...r, bonus: bonus.d || bonus.fifth };
+    if (!metaOn(o)) return out;
+    const v = { stats: metaGap(eq, o) }, y = eq.slice(); y[Math.max(12, eq.length)] = v;
+    const m = delta(evaluate(y, o, base), evaluate(y, test, base)), mix = metaMix(o);
+    return { ...out, now: r.total, meta: m.total, total: (1 - mix) * r.total + mix * m.total };
+  }
+  // Which equipped companion to level first. Pets and mounts level only with XP from merging (pets/eggs into pets,
+  // mounts into mounts), so each gets its own list: score gain per XP. steps = how many level-ups to hand out; each goes to the
+  // companion with the best gain per cost at that moment (greedy). With o.meta the gains are meta-mixed (mixedDelta).
+  const TIE = 0.03;
+  function upgradePlan(eq, o, { steps = 10, cost } = {}, base = anchor(eq, o)) {
+    const costOf = cost || ((it, L) => companionKind(it) === 'pet' ? (G.PET_XP_BASE[it.rarity] ? petXpToNext(it.rarity, L) : 1)
+      : (G.MOUNT_XP_BASE && G.MOUNT_XP_BASE[it.rarity] ? Math.round(G.MOUNT_XP_BASE[it.rarity] * Math.pow(G.MOUNT_XP_GROWTH(it.rarity), L)) : 1));
+    const plan = { pet: [], mount: [] }, now = {};
+    for (const kind of ['pet', 'mount']) {
+      const slots = kind === 'pet' ? PET_SLOTS : [MOUNT_SLOT];
+      let cur = eq.slice();
+      const one = i => { const it = cur[i]; if (!it || !(it.level >= 1) || it.level >= (G.MAX_LEVEL || 100)) return null;
+        const up = atLevel(it, it.level + 1), nx = cur.slice(); nx[i] = { ...up, hypothetical: false };
+        const g = mixedDelta(eq, cur, nx, o, base).total, c = costOf(it, it.level);
+        return { slot: i, item: it, from: it.level, gain: g, cost: c, perCost: g / c, next: nx }; };
+      // keep: how much the team loses without this companion. Breaks ties (same pet, same level gain the same per level):
+      // level the one the team needs most first, since it is the last one you would replace.
+      const keep = {};
+      for (const i of slots) if (eq[i]) { const nx = eq.slice(); nx[i] = null; keep[i] = -mixedDelta(eq, eq, nx, o, base).total; }
+      const better = (a, b) => { const m = Math.max(Math.abs(a.perCost), Math.abs(b.perCost));
+        return m > 0 && Math.abs(a.perCost - b.perCost) / m < TIE ? (keep[b.slot] || 0) - (keep[a.slot] || 0) : b.perCost - a.perCost; };
+      for (const i of slots) { const r = one(i); if (r) now[i] = { gain: r.gain, cost: r.cost, perCost: r.perCost, keep: keep[i] || 0 }; }
+      const first = slots.map(one).filter(Boolean).sort(better)[0];
+      if (first) plan.tie = plan.tie || {}, plan.tie[kind] = slots.map(one).filter(r => r && r.slot !== first.slot && Math.abs(r.perCost - first.perCost) / Math.max(1e-12, Math.abs(first.perCost)) < TIE).map(r => r.slot);
+      for (let n = 0; n < steps; n++) {
+        const best = slots.map(one).filter(Boolean).sort(better)[0];
+        if (!best || !(best.gain > 0)) break;
+        plan[kind].push({ slot: best.slot, name: best.item.name, from: best.from, to: best.from + 1, gain: best.gain, cost: best.cost });
+        cur = best.next;
+      }
+    }
+    // the levels each companion reaches after the plan, and the total gain of the plan
+    const levels = {}; for (const k of ['pet', 'mount']) for (const s of plan[k]) levels[s.slot] = s.to;
+    return { pet: plan.pet, mount: plan.mount, now, levels, tie: (plan.tie && plan.tie.pet) || [] };
+  }
+  // Meta target from the #1 player: the substat totals of the strongest player (highest Power) with the same weapon type.
+  function metaTop(players, kind) {
+    const best = players.filter(p => p.k === kind && p.p > 0).sort((a, b) => b.p - a.p)[0];
+    if (!best) return { target: {}, players: [], power: [] };
+    const target = {};
+    for (const k of KEYS) { const v = +(best.st || {})[k] || 0; if (v > 0) target[k] = Math.round(v * 10) / 10; }
+    // the site's Damage total includes Tira's bonus; take it out so the target is what gear, pets and mount give
+    const fairy = best.f && best.f[0] ? { name: best.f[0], level: best.f[1] } : null, fb = fairyBonus(fairy, target);
+    if (fb.d && target.d) { target.d = Math.round(Math.max(0, target.d - fb.d) * 10) / 10; if (!target.d) delete target.d; }
+    return { target, players: [best.s], power: [best.p], fl: best.fl, fairy };
+  }
+  // Meta target: the median substat totals of the n top players closest to your Power with the same weapon type.
+  function metaTarget(players, kind, power, n = 8) {
+    const same = players.filter(p => p.k === kind && p.p > 0);
+    power = Number.isFinite(+power) && +power > 0 ? +power : 1;
+    const near = same.map(p => ({ p, dist: Math.abs(Math.log10(p.p) - Math.log10(Math.max(1, power))) })).sort((a, b) => a.dist - b.dist).slice(0, n).map(x => x.p);
+    const target = {};
+    for (const k of KEYS) {
+      const v = near.map(p => +(p.st || {})[k] || 0).sort((a, b) => a - b);
+      const med = v.length ? (v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : 0;
+      if (med > 0) target[k] = Math.round(med * 10) / 10;
+    }
+    return { target, players: near.map(p => p.s), power: near.map(p => p.p) };
   }
 
   // ---- Levels -------------------------------------------------------------
@@ -904,40 +1046,59 @@ wasm-feature-detect
   }
   // Best mount + 3 pets from equipped + owned. Items are compared by identity, so copies with
   // the same name stay separate.
+  // value is always the REAL score of the chosen team (so change(value, x) stays a real gain).
+  // With o.meta the team is chosen by the mixed rank of metaValue(eq) instead of the raw score, and the result also
+  // has rank, metaValue (score of the team in the meta build), now / meta (real and meta-build gain vs eq) and
+  // gain = (1-mix)*now + mix*meta (same meaning as compareSwap's total).
   function optimizeTeam(eq, owned, o, base = anchor(eq, o), kind = o.kind, limit = 400000) {
     const pets = PET_SLOTS.map(i => eq[i]).filter(Boolean).concat(owned.filter(z => companionKind(z) === 'pet'));
     const mounts = [eq[MOUNT_SLOT], ...owned.filter(z => companionKind(z) === 'mount')].filter(Boolean);
-    const nPets = Math.min(3, pets.length);
+    const nPets = Math.min(3, pets.length), meta = metaOn(o), value = metaValue(eq, o, base, kind);
     const best = { value: -1, count: 0, gear: null, score: null, truncated: false };
+    let rank = -Infinity, ms = null;
     for (const mount of mounts.length ? mounts : [null]) for (const trio of combos(pets, nPets)) {
       if (best.count >= limit) { best.truncated = true; break; }
       const gear = [...eq.slice(0, 8), mount, ...trio, ...Array(3 - trio.length).fill(null)];
-      const sc = evaluate(gear, o, base, kind);
       best.count++;
-      if (sc.score > best.value) { best.value = sc.score; best.gear = gear; best.score = sc; }
+      if (!meta) { const sc = evaluate(gear, o, base, kind); if (sc.score > best.value) { best.value = sc.score; best.gear = gear; best.score = sc; } continue; }
+      const x = value(gear);
+      if (x.rank > rank) { rank = x.rank; ms = x.ms; best.value = x.sc.score; best.gear = gear; best.score = x.sc; }
+    }
+    if (meta && best.gear) {
+      const r = value.ref, mix = r.mix;
+      Object.assign(best, { rank, metaValue: ms.score, now: change(best.value, r.score), meta: change(ms.score, r.meta), mix });
+      best.gain = (1 - mix) * best.now + mix * best.meta;
     }
     return best;
+  }
+  // Gain from team a to team b (both from optimizeTeam on the same eq): real, or meta-mixed when both carry metaValue.
+  function teamGain(b, a) {
+    if (b.metaValue == null || a.metaValue == null) return { gain: change(b.value, a.value) };
+    const now = change(b.value, a.value), meta = change(b.metaValue, a.metaValue);
+    return { gain: (1 - b.mix) * now + b.mix * meta, now, meta };
   }
 
   // ---- Companion (pet / mount) recommendation -----------------------------
   // opts: {targetLevel, owned, pending}
   // Returns {verdict: 'BYTT'|'SELG'|'USIKKER'|'I BRUK', ...}. Never changes eq.
+  // With o.meta every delta (now, potential at equal level, merges, team gain) is meta-mixed like compareSwap:
+  // .total is the mixed gain, .now / .meta the two parts. The meta gap is always taken from eq.
   function analyzeCompanion(eq, cand, o, opts = {}) {
     const kind = companionKind(cand);
     const slots = kind === 'mount' ? [MOUNT_SLOT] : PET_SLOTS;
-    const base = anchor(eq, o), cur = evaluate(eq, o, base);
+    const base = anchor(eq, o), cur = evaluate(eq, o, base), meta = metaOn(o);
     const out = { kind, candidate: cand, options: [], reasons: [], verdict: 'USIKKER', profile: (PROFILES[o.profile] || PROFILES.balanced).label, merges: [] };
     if (!kind) { out.reasons.push('Ukjent om kortet er pet eller mount.'); return out; }
     if (slots.some(i => eq[i] && cand.id && eq[i].id === cand.id)) { out.verdict = 'I BRUK'; return out; }
     for (const slot of slots) {
       const inc = eq[slot];
-      const now = delta(cur, evaluate(Object.assign(eq.slice(), { [slot]: cand }), o, base));
+      const now = meta ? mixedDelta(eq, eq, Object.assign(eq.slice(), { [slot]: cand }), o, base) : delta(cur, evaluate(Object.assign(eq.slice(), { [slot]: cand }), o, base));
       let cmpLevel = null, potential = null;
       if (!inc) potential = now;
       else if (cand.level >= 1 && inc.level >= 1) {
         cmpLevel = opts.targetLevel || Math.max(cand.level, inc.level);
         const ia = atLevel(inc, cmpLevel), cb = atLevel(cand, cmpLevel);
-        if (ia && cb) potential = delta(evaluate(Object.assign(eq.slice(), { [slot]: ia }), o, base), evaluate(Object.assign(eq.slice(), { [slot]: cb }), o, base));
+        if (ia && cb) potential = mixedDelta(eq, Object.assign(eq.slice(), { [slot]: ia }), Object.assign(eq.slice(), { [slot]: cb }), o, base);
       }
       out.options.push({ slot, incumbent: inc, now, potential, cmpLevel });
     }
@@ -973,7 +1134,7 @@ wasm-feature-detect
         const m = mergePets(cand, best.incumbent);
         if (m && m.level > cand.level) {
           const next = Object.assign(eq.slice(), { [best.slot]: m.item });
-          merges.push({ slot: best.slot, into: cand, fodder: best.incumbent, ...m, delta: delta(cur, evaluate(next, o, base)) });
+          merges.push({ slot: best.slot, into: cand, fodder: best.incumbent, ...m, delta: meta ? mixedDelta(eq, eq, next, o, base) : delta(cur, evaluate(next, o, base)) });
         }
       }
       merges.sort((x, y) => y.delta.total - x.delta.total);
@@ -985,7 +1146,7 @@ wasm-feature-detect
     if (opts.owned) {
       const owned = opts.owned.filter(z => z !== cand && !(cand.id && z.id === cand.id));
       const before = optimizeTeam(eq, owned, o, base), after = optimizeTeam(eq, owned.concat([cand]), o, base);
-      out.team = { before, after, gain: change(after.value, before.value), uses: after.gear.includes(cand) };
+      out.team = { before, after, ...teamGain(after, before), uses: after.gear.includes(cand) };
     }
     return out;
   }
@@ -1011,12 +1172,13 @@ wasm-feature-detect
     const nowPets = ids(PET_SLOTS.map(i => eq[i])), newPets = ids(best.gear.slice(9));
     const plan = {
       petRarities: petR, mountRarities: mountR, considered: pool.length, tested: best.count,
-      gain: change(best.value, cur.score), team: best.gear.slice(8),
+      gain: best.gain ?? change(best.value, cur.score), team: best.gear.slice(8),
       removePets: PET_SLOTS.map(i => eq[i]).filter(a => a && !newPets.includes(a.id)),
       addPets: best.gear.slice(9).filter(a => a && !nowPets.includes(a.id)),
       mount: (best.gear[8] && eq[MOUNT_SLOT] && best.gear[8].id !== eq[MOUNT_SLOT].id) || (best.gear[8] && !eq[MOUNT_SLOT]) ? { from: eq[MOUNT_SLOT], to: best.gear[8] } : null
     };
     plan.changes = plan.addPets.length + (plan.mount ? 1 : 0);
+    if (best.gain != null) { plan.now = best.now; plan.meta = best.meta; } // gain is then meta-mixed, now is the real gain
     return plan;
   }
 
@@ -1026,7 +1188,7 @@ wasm-feature-detect
     return { verdict: r.total > 1e-6 ? 'BYTT' : 'SELG', slot, incumbent: eq[slot], candidate: item, now: r, profile: (PROFILES[o.profile] || PROFILES.balanced).label };
   }
 
-  const Engine = { KEYS, PET_SLOTS, MOUNT_SLOT, PROFILES, weights, stats, interval, change, anchor, evaluate, delta, compareSwap, atLevel, companionKind, shownRange, inferLevel, petXpToNext, petXpValue, levelAfterXp, mergePets, optimizeTeam, analyzeCompanion, analyzeGear, topRarities, planTeam };
+  const Engine = { KEYS, PET_SLOTS, MOUNT_SLOT, PROFILES, weights, stats, interval, change, anchor, evaluate, delta, compareSwap, mixedDelta, metaValue, metaGap, teamGain, fairyBonus, fairyGain, upgradePlan, atLevel, companionKind, shownRange, inferLevel, petXpToNext, petXpValue, levelAfterXp, mergePets, optimizeTeam, analyzeCompanion, analyzeGear, topRarities, planTeam, metaTarget, metaTop };
   root.ForgeEngine = Engine;
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1444,7 +1606,18 @@ const nowOpts={kind:'me',extra:20,dmg:31.2e6,hp:95.6e6,weight:50,te:15,tp:12,upt
 const sum=(g,k)=>g.reduce((a,t)=>a+((t&&t[k])||0),0);
 const change=E.change,anchor=E.anchor;
 const build=(gear,o,base,kind=o.kind,skills=o.skills)=>E.evaluate(gear,o,base,kind,skills);
-const compare=(gear,slot,item,opt,kind=opt.kind)=>E.compareSwap(gear,slot,item,opt,kind);
+// ---- Meta: build towards what the top players near your Power use (forgemaster.pro/live/top-builds.html).
+// Profile «Meta»: each card is valued both in your build now and in a build that already has the meta substat
+// totals; «Bygg mot meta» sets how much the second counts.
+let metaCacheKey=null,metaCache=null;
+function metaNow(){
+ const src=data.meta&&data.meta.players&&data.meta.players.length?data.meta:GD.META_SNAPSHOT,power=24*(data.opt.dmg||0)+3*(data.opt.hp||0),key=src.date+'|'+src.players.length+'|'+data.opt.kind+'|'+Math.round(Math.log10(Math.max(1,power))*10);
+ if(key!==metaCacheKey){metaCacheKey=key;metaCache={...E.metaTop(src.players,data.opt.kind),date:src.date,source:src.source,yourPower:power}}// always the #1 player (highest Power)
+ return metaCache
+}
+const metaOn=()=>data.opt.profile==='meta';
+const withMeta=o=>metaOn()?{...o,meta:{target:metaNow().target,mix:(o.metaMix??75)/100}}:o;
+const compare=(gear,slot,item,opt,kind=opt.kind)=>E.compareSwap(gear,slot,item,withMeta(opt),kind);
 function verdict(gain){return gain>0.000001?'BYTT':'SELG'}
 function forecast(gear,opt){
  const base=anchor(gear,opt),a=build(gear,opt,base);
@@ -1728,12 +1901,13 @@ function showPair(i,b,log=false,kind=data.opt.kind){
   const direct=r.total;
   r.total=change(after.value,current.value);r.pve=change(after.score.e.score,current.score.e.score);r.pvp=change(after.score.p.score,current.score.p.score);
   const lineup=(r.total>0?after:current).gear.slice(8);
-  teamNote=note('Beste lag med '+(r.total>.000001?'nytt':'nåværende')+' kort · '+lineup.map(t=>t?esc(t.name)+' ('+unit(t.d)+')':'–').join(' / ')+'. Samlet råd forutsetter beste lag på hver side. Med samme lag som nå er endringen '+pct(direct)+'. Tallene nedenfor for skade og helse gjelder det aktive laget.');
+  if(r.meta!=null){const mix=(data.opt.metaMix??75)/100;r.now=r.total;r.total=(1-mix)*r.total+mix*r.meta}
+  teamNote=note('Beste lag med '+((r.now??r.total)>.000001?'nytt':'nåværende')+' kort · '+lineup.map(t=>t?esc(t.name)+' ('+unit(t.d)+')':'–').join(' / ')+'. Samlet råd forutsetter beste lag på hver side. Med samme lag som nå er endringen '+pct(direct)+'. Tallene nedenfor for skade og helse gjelder det aktive laget.');
  }
  const call=verdict(r.total);lastGear=r;
  $('equip').className=call==='BYTT'?'primary':'';
  $('result').innerHTML='<div role="status" class="hero '+(call==='BYTT'?'swap':'sellhero')+'">'+call+'</div>'+
- '<p class="sumline">DPS <b class="'+sign(r.dps)+'">'+pct(r.dps)+'</b> · Health <b class="'+sign(r.health)+'">'+pct(r.health)+'</b> · Samlet <b class="'+sign(r.total)+'">'+pct(r.total)+'</b> · '+esc((E.PROFILES[data.opt.profile]||E.PROFILES.balanced).label)+'</p>'+
+ '<p class="sumline">DPS <b class="'+sign(r.dps)+'">'+pct(r.dps)+'</b> · Health <b class="'+sign(r.health)+'">'+pct(r.health)+'</b> · Samlet <b class="'+sign(r.total)+'">'+pct(r.total)+'</b> · '+esc((E.PROFILES[data.opt.profile]||E.PROFILES.balanced).label)+(r.meta!=null?' (nå '+pct(r.now)+', i meta-bygget '+pct(r.meta)+')':'')+'</p>'+
  (i===5?'<label>Nytt våpen <select id="weapon"><option value="me">Melee</option><option value="ra">Ranged</option></select></label><p>Bekreft typen før du følger rådet. Bytte mellom typene er et estimat.</p>':'')+
  '<details><summary>Vis beregning</summary>'+row('Samlet endring',pct(r.total))+teamNote+'<div class="split">'+tile(a,'I bruk')+tile(b,b.name==='Trinity'?'Trinity':'Nytt')+'</div><div class="metrics">'+[[r.dps,'PvE-skade/s'],[r.ehp,'Effektiv helse'],[r.heal,'Heling/s inkl. regen']].map(([v,n])=>'<div><small>'+n+'</small><strong class="'+sign(v)+'">'+pct(v)+'</strong></div>').join('')+'</div>'+
  '<div class="split">'+[['PvE',r.pve,r.a.e,r.b.e],['PvP',r.pvp,r.a.p,r.b.p]].map(([name,v,a,b])=>'<div class="tile"><span class="cap gold">'+name+'</span><strong>'+pct(v)+'</strong><div>Heling/s '+unit(a.healing)+' → '+unit(b.healing)+'</div></div>').join('')+'</div>'+
@@ -1851,7 +2025,7 @@ function syncOptions(){
 }
 function getNum(k,lo,hi,integer=true){let n=num($(k).value);return Math.min(hi,Math.max(lo,Number.isFinite(n)?(integer?Math.round(n):n):lo))}
 function recompute(){
- profile();if(pair)showPair(pair.i,pair.b,false,pair.kind);if(petPick)ratePet(petPick.a);if(page===1){combo();invView()}if(page===2)eggs();if(page===3)tech()
+ profile();if(pair)showPair(pair.i,pair.b,false,pair.kind);if(petPick)ratePet(petPick.a);if(page===1){combo();invView();fairyView()}if(page===2){eggs();upgradeView()}if(page===4)upgradeView();if(page===3)tech()
 }
 $('adjust').onclick=()=>{record();for(let k of cfg)data.opt[k]=getNum(k,+$(k).min,+$(k).max);recompute()};
 $('mix').oninput=()=>txt('ratio',$('mix').value+' %');$('mix').onchange=()=>{record();data.opt.weight=+$('mix').value;recompute()};
@@ -1864,7 +2038,7 @@ function showLive(kind){
 }
 function renderPage(){
  for(let i=0;i<5;i++){$('tab'+i).className=i===page?'active':'';$('page'+i).hidden=i!==page}
- $('team').hidden=page!==1;$('eggNav').hidden=page!==2;
+ $('team').hidden=page!==1;$('eggNav').hidden=page!==2;if(page===2||page===4)upgradeView();
  $('capture').hidden=!(page===2||page===4||(page===0&&liveKind==='animal'));
  if(page===0)$('page0').hidden=liveKind!=='gear';
  $('role').hidden=page===2||page===4;
@@ -1893,7 +2067,7 @@ function eggTab(next){
 $('tabDone').onclick=()=>eggTab(false);$('tabStock').onclick=()=>eggTab(true);
 function combo(){
  const {gear:g,opt:o,pool}=data;
- const found=optimize(g,o,pool,[]),before=build(g,o,anchor(g,o)),gain=change(found.value,before.score);
+ const found=optimize(g,withMeta(o),pool,[]),before=build(g,o,anchor(g,o)),gain=found.gain??change(found.value,before.score);// with the meta profile: the agent's gain mixes now and meta
  const swaps=found.gear.slice(8).filter(a=>a&&!g.includes(a));
  $('combo').innerHTML='<div class="tile"><div class="cap">'+fmt(found.count)+' kombinasjoner testet</div><strong>'+(swaps.length?'Bytt lag · '+pct(gain):'Behold laget')+'</strong>'+found.gear.slice(8).map((a,i)=>row(i?'Pet '+i:'Mount',esc(a?.name||'–')+' '+lvTxt(a)+(swaps.includes(a)?' · ny':''))).join('')+'</div>'+(!pool.length?'<p>Foreløpig er bare de aktive kortene registrert. Prøv Genie på nivå 44 og dragen på nivå 46 først.</p>':row('PvE / PvP',pct(change(found.score.e.score,before.e.score))+' / '+pct(change(found.score.p.score,before.p.score))));
  $('commit').hidden=!swaps.length;
@@ -1926,7 +2100,7 @@ function ratePet(a){
  const known=Inv.recognise(data,a);
  if(known&&!a.id)a.id=known.id;
  const target=Math.round(num($('cmpLevel').value));
- const r=E.analyzeCompanion(data.gear,a,data.opt,{owned:data.pool,targetLevel:target>=1&&target<=150?target:null});
+ const r=E.analyzeCompanion(data.gear,a,withMeta(data.opt),{owned:data.pool,targetLevel:target>=1&&target<=150?target:null});
  petPick={a,r,i:r.best?.slot};
  data.pending={ts:Date.now(),verdict:r.verdict,candidate:structuredClone(a),slot:r.best?.slot??null};// recommendation only
  const lowConf=a.conf!=null&&a.conf<.6,verdictShown=lowConf&&r.verdict!=='I BRUK'?'USIKKER':r.verdict;
@@ -2485,7 +2659,9 @@ function offlineReward(f){
  if(!dimSides(f))return null;const head=[.336,.36,.379].every(y=>{const [r,g,b]=pxw(f,.5,y);return r>45&&r<100&&g>50&&g<105&&b>70&&b<125});if(!head)return null;
  const [r,g,b]=pxw(f,.43,.594);return b>200&&r<130?{x:.5*f.width,y:Y(f,.594),w:f.width,h:f.height}:null
 }
+const WIDE_MSG='Spillvinduet er for bredt: spillet har lagt om skjermen, så appen finner ikke knappene. Gjør vinduet smalere (høyt og smalt, med svart over og under spillet).';
 async function loopStep(frame){
+ if(!layoutOk(frame)){txt('autostate',WIDE_MSG);return}
  if(!auto.on||!auto.loop||autoBusy||page!==0)return;
  const now=Date.now(),wait=auto.waitFull;
  autoBusy=true;locked=true;
@@ -2532,8 +2708,26 @@ function topOffset(a){
  if(mean(2)>180){for(let y=2;y<=lim;y++)if(mean(y)<40){o=y;break}}
  offs.set(a,o);return o
 }
-// A fixed layout fraction (measured without the window bar) -> pixel row in this frame.
-const Y=(a,f)=>{const o=topOffset(a);return o+f*(a.height-o)};
+// The game draws a fixed layout (width : height = 894 : 1191) across the window width and centres it with black
+// bars above and below. Layout fractions were measured on a 894x1846 frame where the game sits at rows 327-1518.
+// Here: find the bottom of the game (first non-black row from the bottom), so a window bar, another window height
+// or a dark title bar do not matter. A taller window is fine; a window wider than the layout makes the game
+// rearrange itself, and then the positions are not known (layoutOk false).
+const REF={h:1846,top:327,ch:1191,w:894},geoCache=new Map(),geoFrame=new WeakMap();
+function geo(a){
+ let g=geoFrame.get(a);if(g)return g;
+ const w=a.width,h=a.height,key=w+'x'+h,ch=w*REF.ch/REF.w,p=ctx(a).getImageData(0,Math.floor(h*.5),w,h-Math.floor(h*.5)).data,y0=Math.floor(h*.5);
+ let cb=null;for(let y=h-1;y>=y0;y--){let n=0,m=0;for(let x=2;x<w;x+=Math.max(1,w/60|0)){const i=4*((y-y0)*w+x);m++;if(Math.max(p[i],p[i+1],p[i+2])>10)n++}if(n>m*.3){cb=y;break}}
+ // dimmed screens can hide the bottom bar; for one window size the bottom of the game never moves, so keep the lowest seen
+ const prev=geoCache.get(key);if(cb===null||prev!=null&&prev>cb)cb=prev??h-1;geoCache.set(key,cb);
+ const top=cb+1-ch;let ok=top>=-2;
+ // above the game there must be black (or nothing): otherwise the window is wider than the layout and the game rearranged
+ if(ok&&top>3){const y=Math.max(0,Math.round(top)-3),q=ctx(a).getImageData(0,y,w,1).data;let n=0,m=0;for(let x=2;x<w;x+=Math.max(1,w/60|0)){m++;if(Math.max(q[4*x],q[4*x+1],q[4*x+2])>10)n++}if(n>m*.1)ok=false}
+ g={top,scale:ch/REF.ch,ok};geoFrame.set(a,g);return g
+}
+const layoutOk=a=>geo(a).ok;
+// A fixed layout fraction (of the 1846-row reference frame) -> pixel row in this frame.
+const Y=(a,f)=>{const g=geo(a);return g.top+(f*REF.h-REF.top)*g.scale};
 const FY=(a,f)=>Y(a,f)/a.height;
 const isCol=(r,g,b)=>Math.max(r,g,b)-Math.min(r,g,b)>50&&Math.max(r,g,b)>120;
 function runsAt(a,fy,minLen=3){const w=a.width,y=Math.round(Y(a,fy)),p=ctx(a).getImageData(0,y,w,1).data;return rowRuns(p,w,0,Math.max(minLen,w*.006))}
@@ -2637,7 +2831,7 @@ function regionShift(a,b,top,bottom,left,right,expect){
 }
 // Row spacing of the grid in frame pixels (from the tiles on screen, else the measured default).
 function rowPitch(f,kind,tiles){const ys=[...new Set(tiles.map(t=>Math.round(t.y)))].sort((a,b)=>a-b),d=[];for(let i=1;i<ys.length;i++)if(ys[i]-ys[i-1]>f.height*.02)d.push(ys[i]-ys[i-1]);
- return d.length?d.sort((a,b)=>a-b)[d.length>>1]:(f.height-topOffset(f))*.0558}
+ return d.length?d.sort((a,b)=>a-b)[d.length>>1]:Y(f,.0558)-Y(f,0)}
 // Wait until the list has stopped moving (bounce after a scroll), so tile positions are right.
 async function settle(kind){
  const g=kind==='tech'?TT:GRID[kind],hash=f=>regionHash(f,0,Y(f,g.top),f.width,Y(f,g.bottom)-Y(f,g.top));
@@ -2696,7 +2890,7 @@ async function walkGrid(kind,visit,opts={}){
  // jump close to a known place: put the wanted row on the second visible row
  if(opts.fromRow>1&&geo){
   for(let i=0;i<25;i++){const need=(opts.fromRow-1)*geo.pitch-scrolled;if(need<geo.pitch*.4)break;
-   const f=await freshFrame(),frac=Math.min(.13,need/scrollRatio[kind]/(f.height-topOffset(f)));if(frac<.015)break;
+   const f=await freshFrame(),frac=Math.min(.13,need/scrollRatio[kind]/(Y(f,1)-Y(f,0)));if(frac<.015)break;
    const px=await scrollOnce(frac);if(!px)break;scrolled+=px}
  }
  for(let page=0;page<60&&n<maxCards;page++){
@@ -2822,8 +3016,9 @@ async function pressOnCard(kind,item,want){
   return false}});
  if(!done)throw new Error('fant ikke '+item.name+' '+lvTxt(item)+' i spillet');
 }
-function screenInfo(f){return f?{frame:[f.width,f.height],offset:topOffset(f),home:!!homeControls(f),pets:isPetsPage(f),mounts:isMountsDialog(f),card:!!cardButtons(f),tiles:{pet:gridTiles(f,'pet').length,mount:gridTiles(f,'mount').length}}:{frame:null}}
+function screenInfo(f){return f?{frame:[f.width,f.height],game:geo(f),home:!!homeControls(f),pets:isPetsPage(f),mounts:isMountsDialog(f),card:!!cardButtons(f),tiles:{pet:gridTiles(f,'pet').length,mount:gridTiles(f,'mount').length}}:{frame:null}}
 async function openPage(kind){
+ {const f0=await freshFrame();if(f0&&!layoutOk(f0))throw new Error(WIDE_MSG)}
  const test=kind==='pet'?isPetsPage:isMountsDialog;
  for(let attempt=0;attempt<2;attempt++){
   let f=await freshFrame();if(test(f))return;
@@ -2930,7 +3125,7 @@ async function techScanBranch(b,opts={}){
  return {levels:out,rows:rows.length,read:done.size}
 }
 async function openTech(){
- let f=await freshFrame();if(isTechOverview(f))return;
+ let f=await freshFrame();if(f&&!layoutOk(f))throw new Error(WIDE_MSG);if(isTechOverview(f))return;
  if(isTechBranch(f)){await tClick(pt(TT.back.x*f.width,Y(f,TT.back.y),f),'Tilbake');if(await waitFor(isTechOverview,4000))return;f=await freshFrame()}
  if(homeControls(f)){await tClick(pt(f.width*.5,Y(f,.786),f),'Pets-menyen');await waitFor(g=>redCircle(g,.786),7000);f=await freshFrame()}
  if(redCircle(f,.786)){await tClick(pt(TT.sub.x*f.width,Y(f,TT.sub.y),f),'Tech Tree-fanen');if(await waitFor(isTechOverview,6000))return}
@@ -3018,7 +3213,7 @@ async function teamRun(kinds=['pet','mount'],mode='optimize'){
    const {found,rarities}=mode==='sync'?await scanEquipped(kind):await scanKind(kind);
    reconcileEquipped(kind,found);scanList(kind,found);
    if(mode==='sync'){msgs.push((kind==='pet'?'Pets':'Mount')+': '+found.filter(c=>c.equippedInGame).map(c=>c.name+' '+lvTxt(c)).join(', '));profile();equipView();await closePage(kind);continue}
-   const plan=E.planTeam(data.gear,data.pool,data.opt,kind==='pet'?{petRarities:rarities,mountRarities:[]}:{petRarities:[],mountRarities:rarities});
+   const plan=E.planTeam(data.gear,data.pool,withMeta(data.opt),kind==='pet'?{petRarities:rarities,mountRarities:[]}:{petRarities:[],mountRarities:rarities});
    const pairs=kind==='pet'?plan.addPets.map((a,i)=>[plan.removePets[i],a]):plan.mount?[[plan.mount.from,plan.mount.to]]:[];
    const takeOff=kind==='pet';// a mount has one slot: Equip replaces it
    if(!pairs.length){msgs.push((kind==='pet'?'Pets':'Mount')+': beste lag er allerede på ('+found.length+' lest)');await closePage(kind);continue}
@@ -3027,10 +3222,10 @@ async function teamRun(kinds=['pet','mount'],mode='optimize'){
     tStatus('tar på '+on.name+' '+lvTxt(on));await pressOnCard(kind,on,'equip');
     commitSwap(kind,off,on,'automatisk lagbytte');
    }
-   msgs.push((kind==='pet'?'Pets':'Mount')+': byttet til '+pairs.map(p=>p[1].name+' '+lvTxt(p[1])).join(', ')+' ('+pct(plan.gain)+')');
+   msgs.push((kind==='pet'?'Pets':'Mount')+': byttet til '+pairs.map(p=>p[1].name+' '+lvTxt(p[1])).join(', ')+' ('+pct(plan.gain)+(plan.meta!=null?', nå '+pct(plan.now)+', i meta-bygget '+pct(plan.meta):'')+')');
    profile();invView();await closePage(kind);
   }
-  tStatus(msgs.join(' · '));logChange('auto',(mode==='sync'?'Utstyrt lest: ':'Lagsjekk: ')+msgs.join(' · '));
+  tStatus(msgs.join(' · '));upgradeView();logChange('auto',(mode==='sync'?'Utstyrt lest: ':'Lagsjekk: ')+msgs.join(' · '));
  }catch(err){const m=String(err.message||err);tStatus('stoppet: '+m);if(m!=='stopp'){try{await closePage('pet')}catch{}setAuto(false,'Lagsjekk stoppet: '+m+'. Sjekk spillet og slå automatikken på igjen.')}}
  finally{team.running=false;team.kind=null;save();equipView()}
 }
@@ -3059,7 +3254,7 @@ $('autoloop').onchange=()=>{auto.loop=$('autoloop').checked;saveAutoSettings();t
 $('autowait').onchange=()=>{auto.waitFull=Math.round(1000*Math.min(60,Math.max(3,num($('autowait').value)||8)));saveAutoSettings()};
 function saveAutoSettings(){try{localStorage.setItem('forge.auto',JSON.stringify({token:$('autotoken').value.trim(),delay:auto.delay,delayMax:auto.delayMax,max:auto.max,wait:auto.waitFull,live:$('autolive').checked,loop:$('autoloop').checked,pet:{on:team.pet.on,every:team.pet.every},mount:{on:team.mount.on,every:team.mount.every}}))}catch{}}
 $('autolive').onchange=()=>{if(auto.on){$('autoon').checked=false;setAuto(false,'Innstilling endret. Slå automatikken på igjen.')}};
-$('autoon').onchange=async()=>{
+$('autoon').onchange=async()=>{if($('autoon').checked&&(!data.meta||Date.now()-(data.meta.fetched||0)>864e5))setTimeout(()=>refreshMeta(true),1500);
  if(!$('autoon').checked){setAuto(false);return}
  auto.token=$('autotoken').value.trim();auto.dry=!$('autolive').checked;auto.loop=$('autoloop').checked;readTeamSettings();team.rounds=0;team.ranAt={};auto.waitFull=Math.round(1000*Math.min(60,Math.max(3,num($('autowait').value)||8)));Object.assign(loop,{lastAuto:0,lastStart:0,lastStack:0,stackHash:null,emptyAutos:0});auto.delay=Math.round(1000*Math.min(10,Math.max(.3,num($('autodelay').value)||.7)));auto.delayMax=Math.max(auto.delay,Math.round(1000*Math.min(10,num($('autodelaymax').value)||1.2)));auto.max=Math.round(Math.min(5000,Math.max(1,num($('automax').value)||300)));auto.count=0;
  saveAutoSettings();
@@ -3125,13 +3320,65 @@ $('addowned').onclick=()=>{
  const kind=$('newkind').value,a=Inv.normalizeItem({kind,name:kind==='mount'?'Ny mount':'Nytt pet',d:1,h:8,stats:{},level:1},kind);
  record();data.pool.push(a);logChange('add','La til '+a.name+' manuelt');invView();invEdit(a.id)};
 // Optimisation profile
+const powerTxt=p=>{const u=[[1e15,'q'],[1e12,'t'],[1e9,'b'],[1e6,'m'],[1e3,'k']].find(([v])=>p>=v);return u?fmt(p/u[0],1)+u[1]:fmt(p)};
+// What to level first among the equipped pets (gain per pet XP) and the mount (gain per level), meta-mixed with
+// the Meta profile. Shows the first pick and how the next 10 levels are best spread.
+function upgradeView(){
+ let p;try{p=E.upgradePlan(data.gear,withMeta(data.opt),{steps:10})}catch(e){console.error(e);return}
+ const L=GD.STAT_LABELS,C=GD.STAT_CAPS;
+ // Same pet twice or three times: name each by its strongest substats (relative to max roll) so you can find it in the game.
+ const tag=i=>{const it=data.gear[i]||{},same=[9,10,11].filter(j=>j!==i&&data.gear[j]&&data.gear[j].name===it.name).length;
+  if(!same)return '';const st=Object.entries(it.stats||{}).filter(([k,v])=>v>0&&C[k]).sort((x,y)=>y[1]/C[y[0]]-x[1]/C[x[0]]).slice(0,2);
+  return st.length?' ('+st.map(([k,v])=>esc(L[k]||k)+' '+fmt(v)+' %').join(', ')+')':''};
+ const nm=i=>esc((data.gear[i]||{}).name||'?')+tag(i);
+ const spread=steps=>{const by={};for(const s of steps){by[s.slot]=by[s.slot]||{slot:s.slot,from:s.from,to:s.to};by[s.slot].to=s.to}
+  return Object.values(by).map(x=>nm(x.slot)+' Lv '+x.from+' → '+x.to).join(' · ')};
+ const row=(i,label)=>{const it=data.gear[i],r=p.now[i];return it&&r?'<div class="minirow"><span>'+nm(i)+' '+lvTxt(it)+'</span><b class="'+sign(r.gain)+'">'+pct(r.gain)+' per level'+(label?' · '+label(r):'')+'</b></div>':''};
+ const first=p.pet[0]&&p.pet[0].slot,pets=[9,10,11].filter(i=>p.now[i]).sort((a,b)=>(b===first)-(a===first)||p.now[b].perCost-p.now[a].perCost);
+ let head='';
+ if(p.pet[0]){
+  if(p.tie.length){const k=p.now[first].keep;
+   head='<p>'+(p.tie.length+1)+' av petsene gir like mye per level'+([first,...p.tie].every(i=>data.gear[i].name===data.gear[first].name)?' (samme pet på samme level: et level gir bare mer Damage og Health, substatsene blir ikke bedre)':'')+
+    '. Start med den laget trenger mest: <b>'+nm(first)+'</b>'+(k>0?'. Uten den faller samlet score med '+fmt(k*100)+' %, mer enn for de andre':'')+
+    '. Det er også den du sist ville byttet ut. XP-en går ikke tapt: slår du den inn i en ny pet senere, følger XP-en med.</p>'}
+  else head='<p><b>'+nm(first)+'</b> gir mest per XP akkurat nå.</p>';
+  head+='<p>Beste fordeling av de neste '+p.pet.length+' levelene: '+spread(p.pet)+'.</p>'}
+ const guess=pets.some(i=>data.gear[i].levelInferred)?' * = level gjettet ut fra tallene på kortet; rett det i Utstyrt-fanen hvis det er feil.':'';
+ $('petupgrade').innerHTML=pets.length?'<h3>Oppgrader først</h3>'+head+pets.map(i=>row(i,r=>unit(r.cost)+' XP')).join('')+'<p class="small">Gevinst i samlet score'+(metaOn()?' (blandet med meta-bygget)':'')+' for ett level til, og XP til neste level. Pets får XP bare ved å slå sammen pets og egg. Vekst ×1,01 per level; XP-tabellen er fra forgemaster.pro. Rarity teller mer enn level: en ny pet av høyere rarity slår som regel en maks-levlet pet av rariteten under.'+guess+'</p>':'';
+ $('mountupgrade').innerHTML=p.now[8]?'<h3>Oppgradering</h3>'+row(8,r=>unit(r.cost)+' XP')+'<p class="small">Mounts får XP bare ved å slå sammen andre mounts. Vekst ×1,006 per level, mens XP-prisen stiger 3,3 % per level, så hvert level gir stadig mindre per XP. Over level 85–90 lønner det seg lite. Bruk mountet med høyest rarity og slå resten inn i det.</p>':''
+}
+// Fairy: the one you have on goes into every evaluation (o.fairy); the advice compares the three at your level.
+function fairyView(){
+ const f=data.opt.fairy||{};$('fairy').value=f.name||'';$('fairylevel').value=f.level||1;$('fairylevel').disabled=!f.name;
+ const lv=f.level||20,rows=['Tira','Lora','Mira'].map(n=>({n,r:E.fairyGain?E.fairyGain(data.gear,{...data.opt,fairy:f.name?f:null},n,f.name?lv:20):null}));
+ const best=rows.filter(x=>x.r).sort((a,b)=>b.r.total-a.r.total)[0],top=metaNow(),topF=(GD.META_SNAPSHOT.players.find(p=>p.s===top.players[0])||{}).f;
+ $('fairyadvice').innerHTML=rows.map(x=>'<div class="minirow"><span>'+x.n+' · '+esc(GD.FAIRIES[x.n].text)+(x.r&&x.r.bonus?' (+'+fmt(x.r.bonus)+' %)':'')+'</span><b class="'+(x.r?sign(x.r.total):'')+'">'+(x.r?pct(x.r.total):'–')+'</b></div>').join('')+
+  '<p class="small">Endring i samlet score mot '+(f.name?f.name+' Lv '+(f.level||1):'ingen fairy')+', på '+(f.name?'samme level':'Lv 20')+'. '+(best&&best.r.total>.001?'Best for deg: <b>'+best.n+'</b>. ':'')+(topF?'#1-spilleren bruker '+esc(topF[0])+' Lv '+topF[1]+'. ':'')+'Mira gir bare mindre skade fra fiendens crit og regnes ikke med.</p>'
+}
+$('fairy').onchange=()=>{record();const n=$('fairy').value;data.opt.fairy=n?{name:n,level:Math.max(1,Math.min(20,+$('fairylevel').value||1))}:null;logChange('settings','Fairy: '+(n||'ingen'));save();fairyView();recompute()};
+$('fairylevel').onchange=()=>{if(!data.opt.fairy)return;record();data.opt.fairy={...data.opt.fairy,level:Math.max(1,Math.min(20,+$('fairylevel').value||1))};save();fairyView();recompute()};
+function metaView(){
+ const m=metaNow(),L=GD.STAT_LABELS,top=Object.entries(m.target).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(L[k]||k)+' '+fmt(v)+' %').join(' · ');
+ $('metainfo').innerHTML='<b>Mål: #1-spilleren ('+(data.opt.kind==='ra'?'ranged':'melee')+(m.players.length?', server '+m.players[0]+', forge level '+(m.fl??'?')+', Power '+powerTxt(m.power[0]):'')+'):</b> '+top+(m.fairy?'<br><span class="small">#1 bruker fairyen '+esc(m.fairy.name)+' Lv '+m.fairy.level+(m.fairy.name==='Tira'?'. Skaden Tira gir, er trukket fra målet.':'.')+'</span>':'')+'<br><span class="small">Kilde: forgemaster.pro, #1 på hver server · '+esc(m.date)+(data.meta?'':' (innebygd)')+' · '+(metaOn()?'i bruk':'velg profilen «Meta (topspillere)» øverst for å bruke den')+'</span>';
+ $('metamix').value=data.opt.metaMix??75;txt('metamixout',(data.opt.metaMix??75)+' %')
+}
+async function refreshMeta(quiet){
+ if(!auto.token){if(!quiet)txt('metastate','Lim inn nøkkelen fra hjelperen først (Klikk-hjelper).');return}
+ try{txt('metastate','Henter fra forgemaster.pro …');const r=await helper('/meta');
+  if(!r.ok||!r.players||!r.players.length)throw new Error(r.error||'ingen data');
+  data.meta={source:r.source,date:r.date,players:r.players,fetched:Date.now()};save();metaCacheKey=null;metaView();recompute();
+  txt('metastate','Oppdatert: '+r.players.length+' bygg fra '+r.date+'.')}
+ catch(e){txt('metastate',(quiet?'':'')+'Kunne ikke hente ny meta ('+(e.message||e)+'). Bruker '+(data.meta?'sist hentede':'den innebygde')+' listen. Krever at hjelperen er startet på nytt etter oppdateringen.')}
+}
 function syncProfile(){$('profile').value=data.opt.profile||'balanced';$('customAttack').value=data.opt.customAttack??60;$('customWrap').hidden=data.opt.profile!=='custom';txt('customOut',(data.opt.customAttack??60)+' % skade')}
-$('profile').onchange=()=>{record();data.opt.profile=$('profile').value;logChange('settings','Profil: '+E.PROFILES[data.opt.profile].label);syncProfile();recompute()};
+$('profile').onchange=()=>{record();data.opt.profile=$('profile').value;logChange('settings','Profil: '+E.PROFILES[data.opt.profile].label);syncProfile();metaView();recompute()};
+$('metamix').oninput=()=>{data.opt.metaMix=Math.max(0,Math.min(100,+$('metamix').value||0));txt('metamixout',data.opt.metaMix+' %');save();recompute()};
+$('metanow').onclick=()=>refreshMeta(false);
 $('customAttack').oninput=()=>txt('customOut',$('customAttack').value+' % skade');
 $('customAttack').onchange=()=>{data.opt.customAttack=+$('customAttack').value;recompute()};
 window.addEventListener('pagehide',stop);
 if(window.speechSynthesis)speechSynthesis.getVoices();
-syncProfile();profile();renderPage();clearPair('Velg spillvinduet og vis et kort: forge-sammenligning, pet eller mount.');
+syncProfile();metaView();fairyView();profile();renderPage();clearPair('Velg spillvinduet og vis et kort: forge-sammenligning, pet eller mount.');
 // Read-only Chrome mini view. It mirrors the current advice and never activates the game.
 function miniState(){
  let title='Venter',hint=$('state').textContent,detail='';

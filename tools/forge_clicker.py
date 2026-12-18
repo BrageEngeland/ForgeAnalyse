@@ -16,7 +16,7 @@ Safety:
 Needs: macOS, Python 3, `pip3 install pyobjc-framework-Quartz`, and permission for the
 Terminal under System Settings > Privacy & Security > Accessibility (for real clicks).
 """
-import argparse, json, secrets, sys, time
+import argparse, json, re, secrets, ssl, subprocess, sys, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -153,6 +153,63 @@ def load_token():
     return t
 
 
+META_URL = 'https://forgemaster.pro/live/top-builds.html'
+META_KEYS = {'MeleeDamageMulti': 'me', 'RangedDamageMulti': 'ra', 'AttackSpeed': 'as', 'LifeSteal': 'ls',
+             'DoubleDamageChance': 'dc', 'CriticalChance': 'cc', 'CriticalMulti': 'cd', 'DamageMulti': 'd',
+             'HealthMulti': 'h', 'HealthRegen': 'rg', 'BlockChance': 'bl', 'SkillDamageMulti': 'sd', 'SkillCooldownMulti': 'sc'}
+_meta_cache = {'at': 0, 'data': None}
+
+
+def get_page(url):
+    """Python from python.org on macOS often has no CA certificates (CERTIFICATE_VERIFY_FAILED). Try Python with
+    certifi if present, else the system curl, which uses the macOS keychain. Certificates are always checked."""
+    ua = 'ForgeAnalyse/4 (+github.com/BrageEngeland/ForgeAnalyse)'
+    errors = []
+    try:
+        ctx = None
+        try:
+            import certifi
+            ctx = ssl.create_default_context(cafile=certifi.where())
+        except ImportError:
+            pass
+        req = urllib.request.Request(url, headers={'User-Agent': ua})
+        return urllib.request.urlopen(req, timeout=15, context=ctx).read().decode('utf-8', 'replace')
+    except Exception as e:
+        errors.append('python: %s' % e)
+    try:
+        out = subprocess.run(['/usr/bin/curl', '-sSfL', '--max-time', '20', '-A', ua, url], capture_output=True, timeout=30)
+        if out.returncode == 0 and out.stdout:
+            return out.stdout.decode('utf-8', 'replace')
+        errors.append('curl: %s' % out.stderr.decode('utf-8', 'replace').strip())
+    except Exception as e:
+        errors.append('curl: %s' % e)
+    raise IOError('; '.join(errors))
+
+
+def fetch_meta():
+    """Top player of each server from forgemaster.pro (public page). Cached for 6 hours."""
+    if _meta_cache['data'] and time.time() - _meta_cache['at'] < 6 * 3600:
+        return _meta_cache['data']
+    html = get_page(META_URL)
+    m = re.search(r'<script[^>]*type="application/json"[^>]*>(\{"players".*?)</script>', html, re.S)
+    if not m:
+        raise ValueError('fant ikke spillerdata på siden')
+    d = json.loads(m.group(1))
+    upd = re.search(r'"FM_UPDATED":"([^"]+)"', html)
+    players = []
+    for p in d.get('players', {}).values():
+        st = {}
+        for k, v in (p.get('st') or {}).items():
+            if k in META_KEYS and isinstance(v, list) and v and isinstance(v[0], (int, float)) and v[0]:
+                st[META_KEYS[k]] = round(v[0] * 100, 2)
+        players.append({'s': p.get('w'), 'k': 'ra' if str(p.get('k', '')).lower().startswith('r') else 'me',
+                        'fl': p.get('fl'), 'p': p.get('p') or 0, 'st': st,
+                        'f': [(p.get('f') or {}).get('t'), (p.get('f') or {}).get('l')] if p.get('f') else None})
+    data = {'source': META_URL, 'date': (upd.group(1)[:10] if upd else time.strftime('%Y-%m-%d')), 'players': players}
+    _meta_cache.update(at=time.time(), data=data)
+    return data
+
+
 class State:
     def __init__(self, args):
         self.token = args.token or load_token()
@@ -182,6 +239,11 @@ def make_handler(st):
             if urlparse(self.path).path == '/status':
                 return self._send(200, {'ok': True, 'window': find_window(), 'live': st.live, 'mode': st.mode, 'access': can_post(),
                                         'count': st.count, 'max': st.max, 'nav': st.nav, 'max_nav': st.max_nav, 'quartz': Quartz is not None})
+            if urlparse(self.path).path == '/meta':
+                try:
+                    return self._send(200, {'ok': True, **fetch_meta()})
+                except Exception as e:
+                    return self._send(502, {'ok': False, 'error': 'Kunne ikke hente meta fra forgemaster.pro: %s' % e})
             self._send(404, {'ok': False})
 
         def do_POST(self):

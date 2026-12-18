@@ -100,7 +100,18 @@ const nowOpts={kind:'me',extra:20,dmg:31.2e6,hp:95.6e6,weight:50,te:15,tp:12,upt
 const sum=(g,k)=>g.reduce((a,t)=>a+((t&&t[k])||0),0);
 const change=E.change,anchor=E.anchor;
 const build=(gear,o,base,kind=o.kind,skills=o.skills)=>E.evaluate(gear,o,base,kind,skills);
-const compare=(gear,slot,item,opt,kind=opt.kind)=>E.compareSwap(gear,slot,item,opt,kind);
+// ---- Meta: build towards what the top players near your Power use (forgemaster.pro/live/top-builds.html).
+// Profile «Meta»: each card is valued both in your build now and in a build that already has the meta substat
+// totals; «Bygg mot meta» sets how much the second counts.
+let metaCacheKey=null,metaCache=null;
+function metaNow(){
+ const src=data.meta&&data.meta.players&&data.meta.players.length?data.meta:GD.META_SNAPSHOT,power=24*(data.opt.dmg||0)+3*(data.opt.hp||0),key=src.date+'|'+src.players.length+'|'+data.opt.kind+'|'+Math.round(Math.log10(Math.max(1,power))*10);
+ if(key!==metaCacheKey){metaCacheKey=key;metaCache={...E.metaTop(src.players,data.opt.kind),date:src.date,source:src.source,yourPower:power}}// always the #1 player (highest Power)
+ return metaCache
+}
+const metaOn=()=>data.opt.profile==='meta';
+const withMeta=o=>metaOn()?{...o,meta:{target:metaNow().target,mix:(o.metaMix??75)/100}}:o;
+const compare=(gear,slot,item,opt,kind=opt.kind)=>E.compareSwap(gear,slot,item,withMeta(opt),kind);
 function verdict(gain){return gain>0.000001?'BYTT':'SELG'}
 function forecast(gear,opt){
  const base=anchor(gear,opt),a=build(gear,opt,base);
@@ -384,12 +395,13 @@ function showPair(i,b,log=false,kind=data.opt.kind){
   const direct=r.total;
   r.total=change(after.value,current.value);r.pve=change(after.score.e.score,current.score.e.score);r.pvp=change(after.score.p.score,current.score.p.score);
   const lineup=(r.total>0?after:current).gear.slice(8);
-  teamNote=note('Beste lag med '+(r.total>.000001?'nytt':'nåværende')+' kort · '+lineup.map(t=>t?esc(t.name)+' ('+unit(t.d)+')':'–').join(' / ')+'. Samlet råd forutsetter beste lag på hver side. Med samme lag som nå er endringen '+pct(direct)+'. Tallene nedenfor for skade og helse gjelder det aktive laget.');
+  if(r.meta!=null){const mix=(data.opt.metaMix??75)/100;r.now=r.total;r.total=(1-mix)*r.total+mix*r.meta}
+  teamNote=note('Beste lag med '+((r.now??r.total)>.000001?'nytt':'nåværende')+' kort · '+lineup.map(t=>t?esc(t.name)+' ('+unit(t.d)+')':'–').join(' / ')+'. Samlet råd forutsetter beste lag på hver side. Med samme lag som nå er endringen '+pct(direct)+'. Tallene nedenfor for skade og helse gjelder det aktive laget.');
  }
  const call=verdict(r.total);lastGear=r;
  $('equip').className=call==='BYTT'?'primary':'';
  $('result').innerHTML='<div role="status" class="hero '+(call==='BYTT'?'swap':'sellhero')+'">'+call+'</div>'+
- '<p class="sumline">DPS <b class="'+sign(r.dps)+'">'+pct(r.dps)+'</b> · Health <b class="'+sign(r.health)+'">'+pct(r.health)+'</b> · Samlet <b class="'+sign(r.total)+'">'+pct(r.total)+'</b> · '+esc((E.PROFILES[data.opt.profile]||E.PROFILES.balanced).label)+'</p>'+
+ '<p class="sumline">DPS <b class="'+sign(r.dps)+'">'+pct(r.dps)+'</b> · Health <b class="'+sign(r.health)+'">'+pct(r.health)+'</b> · Samlet <b class="'+sign(r.total)+'">'+pct(r.total)+'</b> · '+esc((E.PROFILES[data.opt.profile]||E.PROFILES.balanced).label)+(r.meta!=null?' (nå '+pct(r.now)+', i meta-bygget '+pct(r.meta)+')':'')+'</p>'+
  (i===5?'<label>Nytt våpen <select id="weapon"><option value="me">Melee</option><option value="ra">Ranged</option></select></label><p>Bekreft typen før du følger rådet. Bytte mellom typene er et estimat.</p>':'')+
  '<details><summary>Vis beregning</summary>'+row('Samlet endring',pct(r.total))+teamNote+'<div class="split">'+tile(a,'I bruk')+tile(b,b.name==='Trinity'?'Trinity':'Nytt')+'</div><div class="metrics">'+[[r.dps,'PvE-skade/s'],[r.ehp,'Effektiv helse'],[r.heal,'Heling/s inkl. regen']].map(([v,n])=>'<div><small>'+n+'</small><strong class="'+sign(v)+'">'+pct(v)+'</strong></div>').join('')+'</div>'+
  '<div class="split">'+[['PvE',r.pve,r.a.e,r.b.e],['PvP',r.pvp,r.a.p,r.b.p]].map(([name,v,a,b])=>'<div class="tile"><span class="cap gold">'+name+'</span><strong>'+pct(v)+'</strong><div>Heling/s '+unit(a.healing)+' → '+unit(b.healing)+'</div></div>').join('')+'</div>'+
@@ -507,7 +519,7 @@ function syncOptions(){
 }
 function getNum(k,lo,hi,integer=true){let n=num($(k).value);return Math.min(hi,Math.max(lo,Number.isFinite(n)?(integer?Math.round(n):n):lo))}
 function recompute(){
- profile();if(pair)showPair(pair.i,pair.b,false,pair.kind);if(petPick)ratePet(petPick.a);if(page===1){combo();invView()}if(page===2)eggs();if(page===3)tech()
+ profile();if(pair)showPair(pair.i,pair.b,false,pair.kind);if(petPick)ratePet(petPick.a);if(page===1){combo();invView();fairyView()}if(page===2){eggs();upgradeView()}if(page===4)upgradeView();if(page===3)tech()
 }
 $('adjust').onclick=()=>{record();for(let k of cfg)data.opt[k]=getNum(k,+$(k).min,+$(k).max);recompute()};
 $('mix').oninput=()=>txt('ratio',$('mix').value+' %');$('mix').onchange=()=>{record();data.opt.weight=+$('mix').value;recompute()};
@@ -520,7 +532,7 @@ function showLive(kind){
 }
 function renderPage(){
  for(let i=0;i<5;i++){$('tab'+i).className=i===page?'active':'';$('page'+i).hidden=i!==page}
- $('team').hidden=page!==1;$('eggNav').hidden=page!==2;
+ $('team').hidden=page!==1;$('eggNav').hidden=page!==2;if(page===2||page===4)upgradeView();
  $('capture').hidden=!(page===2||page===4||(page===0&&liveKind==='animal'));
  if(page===0)$('page0').hidden=liveKind!=='gear';
  $('role').hidden=page===2||page===4;
@@ -549,7 +561,7 @@ function eggTab(next){
 $('tabDone').onclick=()=>eggTab(false);$('tabStock').onclick=()=>eggTab(true);
 function combo(){
  const {gear:g,opt:o,pool}=data;
- const found=optimize(g,o,pool,[]),before=build(g,o,anchor(g,o)),gain=change(found.value,before.score);
+ const found=optimize(g,withMeta(o),pool,[]),before=build(g,o,anchor(g,o)),gain=found.gain??change(found.value,before.score);// with the meta profile: the agent's gain mixes now and meta
  const swaps=found.gear.slice(8).filter(a=>a&&!g.includes(a));
  $('combo').innerHTML='<div class="tile"><div class="cap">'+fmt(found.count)+' kombinasjoner testet</div><strong>'+(swaps.length?'Bytt lag · '+pct(gain):'Behold laget')+'</strong>'+found.gear.slice(8).map((a,i)=>row(i?'Pet '+i:'Mount',esc(a?.name||'–')+' '+lvTxt(a)+(swaps.includes(a)?' · ny':''))).join('')+'</div>'+(!pool.length?'<p>Foreløpig er bare de aktive kortene registrert. Prøv Genie på nivå 44 og dragen på nivå 46 først.</p>':row('PvE / PvP',pct(change(found.score.e.score,before.e.score))+' / '+pct(change(found.score.p.score,before.p.score))));
  $('commit').hidden=!swaps.length;
@@ -582,7 +594,7 @@ function ratePet(a){
  const known=Inv.recognise(data,a);
  if(known&&!a.id)a.id=known.id;
  const target=Math.round(num($('cmpLevel').value));
- const r=E.analyzeCompanion(data.gear,a,data.opt,{owned:data.pool,targetLevel:target>=1&&target<=150?target:null});
+ const r=E.analyzeCompanion(data.gear,a,withMeta(data.opt),{owned:data.pool,targetLevel:target>=1&&target<=150?target:null});
  petPick={a,r,i:r.best?.slot};
  data.pending={ts:Date.now(),verdict:r.verdict,candidate:structuredClone(a),slot:r.best?.slot??null};// recommendation only
  const lowConf=a.conf!=null&&a.conf<.6,verdictShown=lowConf&&r.verdict!=='I BRUK'?'USIKKER':r.verdict;
@@ -1141,7 +1153,9 @@ function offlineReward(f){
  if(!dimSides(f))return null;const head=[.336,.36,.379].every(y=>{const [r,g,b]=pxw(f,.5,y);return r>45&&r<100&&g>50&&g<105&&b>70&&b<125});if(!head)return null;
  const [r,g,b]=pxw(f,.43,.594);return b>200&&r<130?{x:.5*f.width,y:Y(f,.594),w:f.width,h:f.height}:null
 }
+const WIDE_MSG='Spillvinduet er for bredt: spillet har lagt om skjermen, så appen finner ikke knappene. Gjør vinduet smalere (høyt og smalt, med svart over og under spillet).';
 async function loopStep(frame){
+ if(!layoutOk(frame)){txt('autostate',WIDE_MSG);return}
  if(!auto.on||!auto.loop||autoBusy||page!==0)return;
  const now=Date.now(),wait=auto.waitFull;
  autoBusy=true;locked=true;
@@ -1188,8 +1202,26 @@ function topOffset(a){
  if(mean(2)>180){for(let y=2;y<=lim;y++)if(mean(y)<40){o=y;break}}
  offs.set(a,o);return o
 }
-// A fixed layout fraction (measured without the window bar) -> pixel row in this frame.
-const Y=(a,f)=>{const o=topOffset(a);return o+f*(a.height-o)};
+// The game draws a fixed layout (width : height = 894 : 1191) across the window width and centres it with black
+// bars above and below. Layout fractions were measured on a 894x1846 frame where the game sits at rows 327-1518.
+// Here: find the bottom of the game (first non-black row from the bottom), so a window bar, another window height
+// or a dark title bar do not matter. A taller window is fine; a window wider than the layout makes the game
+// rearrange itself, and then the positions are not known (layoutOk false).
+const REF={h:1846,top:327,ch:1191,w:894},geoCache=new Map(),geoFrame=new WeakMap();
+function geo(a){
+ let g=geoFrame.get(a);if(g)return g;
+ const w=a.width,h=a.height,key=w+'x'+h,ch=w*REF.ch/REF.w,p=ctx(a).getImageData(0,Math.floor(h*.5),w,h-Math.floor(h*.5)).data,y0=Math.floor(h*.5);
+ let cb=null;for(let y=h-1;y>=y0;y--){let n=0,m=0;for(let x=2;x<w;x+=Math.max(1,w/60|0)){const i=4*((y-y0)*w+x);m++;if(Math.max(p[i],p[i+1],p[i+2])>10)n++}if(n>m*.3){cb=y;break}}
+ // dimmed screens can hide the bottom bar; for one window size the bottom of the game never moves, so keep the lowest seen
+ const prev=geoCache.get(key);if(cb===null||prev!=null&&prev>cb)cb=prev??h-1;geoCache.set(key,cb);
+ const top=cb+1-ch;let ok=top>=-2;
+ // above the game there must be black (or nothing): otherwise the window is wider than the layout and the game rearranged
+ if(ok&&top>3){const y=Math.max(0,Math.round(top)-3),q=ctx(a).getImageData(0,y,w,1).data;let n=0,m=0;for(let x=2;x<w;x+=Math.max(1,w/60|0)){m++;if(Math.max(q[4*x],q[4*x+1],q[4*x+2])>10)n++}if(n>m*.1)ok=false}
+ g={top,scale:ch/REF.ch,ok};geoFrame.set(a,g);return g
+}
+const layoutOk=a=>geo(a).ok;
+// A fixed layout fraction (of the 1846-row reference frame) -> pixel row in this frame.
+const Y=(a,f)=>{const g=geo(a);return g.top+(f*REF.h-REF.top)*g.scale};
 const FY=(a,f)=>Y(a,f)/a.height;
 const isCol=(r,g,b)=>Math.max(r,g,b)-Math.min(r,g,b)>50&&Math.max(r,g,b)>120;
 function runsAt(a,fy,minLen=3){const w=a.width,y=Math.round(Y(a,fy)),p=ctx(a).getImageData(0,y,w,1).data;return rowRuns(p,w,0,Math.max(minLen,w*.006))}
@@ -1293,7 +1325,7 @@ function regionShift(a,b,top,bottom,left,right,expect){
 }
 // Row spacing of the grid in frame pixels (from the tiles on screen, else the measured default).
 function rowPitch(f,kind,tiles){const ys=[...new Set(tiles.map(t=>Math.round(t.y)))].sort((a,b)=>a-b),d=[];for(let i=1;i<ys.length;i++)if(ys[i]-ys[i-1]>f.height*.02)d.push(ys[i]-ys[i-1]);
- return d.length?d.sort((a,b)=>a-b)[d.length>>1]:(f.height-topOffset(f))*.0558}
+ return d.length?d.sort((a,b)=>a-b)[d.length>>1]:Y(f,.0558)-Y(f,0)}
 // Wait until the list has stopped moving (bounce after a scroll), so tile positions are right.
 async function settle(kind){
  const g=kind==='tech'?TT:GRID[kind],hash=f=>regionHash(f,0,Y(f,g.top),f.width,Y(f,g.bottom)-Y(f,g.top));
@@ -1352,7 +1384,7 @@ async function walkGrid(kind,visit,opts={}){
  // jump close to a known place: put the wanted row on the second visible row
  if(opts.fromRow>1&&geo){
   for(let i=0;i<25;i++){const need=(opts.fromRow-1)*geo.pitch-scrolled;if(need<geo.pitch*.4)break;
-   const f=await freshFrame(),frac=Math.min(.13,need/scrollRatio[kind]/(f.height-topOffset(f)));if(frac<.015)break;
+   const f=await freshFrame(),frac=Math.min(.13,need/scrollRatio[kind]/(Y(f,1)-Y(f,0)));if(frac<.015)break;
    const px=await scrollOnce(frac);if(!px)break;scrolled+=px}
  }
  for(let page=0;page<60&&n<maxCards;page++){
@@ -1478,8 +1510,9 @@ async function pressOnCard(kind,item,want){
   return false}});
  if(!done)throw new Error('fant ikke '+item.name+' '+lvTxt(item)+' i spillet');
 }
-function screenInfo(f){return f?{frame:[f.width,f.height],offset:topOffset(f),home:!!homeControls(f),pets:isPetsPage(f),mounts:isMountsDialog(f),card:!!cardButtons(f),tiles:{pet:gridTiles(f,'pet').length,mount:gridTiles(f,'mount').length}}:{frame:null}}
+function screenInfo(f){return f?{frame:[f.width,f.height],game:geo(f),home:!!homeControls(f),pets:isPetsPage(f),mounts:isMountsDialog(f),card:!!cardButtons(f),tiles:{pet:gridTiles(f,'pet').length,mount:gridTiles(f,'mount').length}}:{frame:null}}
 async function openPage(kind){
+ {const f0=await freshFrame();if(f0&&!layoutOk(f0))throw new Error(WIDE_MSG)}
  const test=kind==='pet'?isPetsPage:isMountsDialog;
  for(let attempt=0;attempt<2;attempt++){
   let f=await freshFrame();if(test(f))return;
@@ -1586,7 +1619,7 @@ async function techScanBranch(b,opts={}){
  return {levels:out,rows:rows.length,read:done.size}
 }
 async function openTech(){
- let f=await freshFrame();if(isTechOverview(f))return;
+ let f=await freshFrame();if(f&&!layoutOk(f))throw new Error(WIDE_MSG);if(isTechOverview(f))return;
  if(isTechBranch(f)){await tClick(pt(TT.back.x*f.width,Y(f,TT.back.y),f),'Tilbake');if(await waitFor(isTechOverview,4000))return;f=await freshFrame()}
  if(homeControls(f)){await tClick(pt(f.width*.5,Y(f,.786),f),'Pets-menyen');await waitFor(g=>redCircle(g,.786),7000);f=await freshFrame()}
  if(redCircle(f,.786)){await tClick(pt(TT.sub.x*f.width,Y(f,TT.sub.y),f),'Tech Tree-fanen');if(await waitFor(isTechOverview,6000))return}
@@ -1674,7 +1707,7 @@ async function teamRun(kinds=['pet','mount'],mode='optimize'){
    const {found,rarities}=mode==='sync'?await scanEquipped(kind):await scanKind(kind);
    reconcileEquipped(kind,found);scanList(kind,found);
    if(mode==='sync'){msgs.push((kind==='pet'?'Pets':'Mount')+': '+found.filter(c=>c.equippedInGame).map(c=>c.name+' '+lvTxt(c)).join(', '));profile();equipView();await closePage(kind);continue}
-   const plan=E.planTeam(data.gear,data.pool,data.opt,kind==='pet'?{petRarities:rarities,mountRarities:[]}:{petRarities:[],mountRarities:rarities});
+   const plan=E.planTeam(data.gear,data.pool,withMeta(data.opt),kind==='pet'?{petRarities:rarities,mountRarities:[]}:{petRarities:[],mountRarities:rarities});
    const pairs=kind==='pet'?plan.addPets.map((a,i)=>[plan.removePets[i],a]):plan.mount?[[plan.mount.from,plan.mount.to]]:[];
    const takeOff=kind==='pet';// a mount has one slot: Equip replaces it
    if(!pairs.length){msgs.push((kind==='pet'?'Pets':'Mount')+': beste lag er allerede på ('+found.length+' lest)');await closePage(kind);continue}
@@ -1683,10 +1716,10 @@ async function teamRun(kinds=['pet','mount'],mode='optimize'){
     tStatus('tar på '+on.name+' '+lvTxt(on));await pressOnCard(kind,on,'equip');
     commitSwap(kind,off,on,'automatisk lagbytte');
    }
-   msgs.push((kind==='pet'?'Pets':'Mount')+': byttet til '+pairs.map(p=>p[1].name+' '+lvTxt(p[1])).join(', ')+' ('+pct(plan.gain)+')');
+   msgs.push((kind==='pet'?'Pets':'Mount')+': byttet til '+pairs.map(p=>p[1].name+' '+lvTxt(p[1])).join(', ')+' ('+pct(plan.gain)+(plan.meta!=null?', nå '+pct(plan.now)+', i meta-bygget '+pct(plan.meta):'')+')');
    profile();invView();await closePage(kind);
   }
-  tStatus(msgs.join(' · '));logChange('auto',(mode==='sync'?'Utstyrt lest: ':'Lagsjekk: ')+msgs.join(' · '));
+  tStatus(msgs.join(' · '));upgradeView();logChange('auto',(mode==='sync'?'Utstyrt lest: ':'Lagsjekk: ')+msgs.join(' · '));
  }catch(err){const m=String(err.message||err);tStatus('stoppet: '+m);if(m!=='stopp'){try{await closePage('pet')}catch{}setAuto(false,'Lagsjekk stoppet: '+m+'. Sjekk spillet og slå automatikken på igjen.')}}
  finally{team.running=false;team.kind=null;save();equipView()}
 }
@@ -1715,7 +1748,7 @@ $('autoloop').onchange=()=>{auto.loop=$('autoloop').checked;saveAutoSettings();t
 $('autowait').onchange=()=>{auto.waitFull=Math.round(1000*Math.min(60,Math.max(3,num($('autowait').value)||8)));saveAutoSettings()};
 function saveAutoSettings(){try{localStorage.setItem('forge.auto',JSON.stringify({token:$('autotoken').value.trim(),delay:auto.delay,delayMax:auto.delayMax,max:auto.max,wait:auto.waitFull,live:$('autolive').checked,loop:$('autoloop').checked,pet:{on:team.pet.on,every:team.pet.every},mount:{on:team.mount.on,every:team.mount.every}}))}catch{}}
 $('autolive').onchange=()=>{if(auto.on){$('autoon').checked=false;setAuto(false,'Innstilling endret. Slå automatikken på igjen.')}};
-$('autoon').onchange=async()=>{
+$('autoon').onchange=async()=>{if($('autoon').checked&&(!data.meta||Date.now()-(data.meta.fetched||0)>864e5))setTimeout(()=>refreshMeta(true),1500);
  if(!$('autoon').checked){setAuto(false);return}
  auto.token=$('autotoken').value.trim();auto.dry=!$('autolive').checked;auto.loop=$('autoloop').checked;readTeamSettings();team.rounds=0;team.ranAt={};auto.waitFull=Math.round(1000*Math.min(60,Math.max(3,num($('autowait').value)||8)));Object.assign(loop,{lastAuto:0,lastStart:0,lastStack:0,stackHash:null,emptyAutos:0});auto.delay=Math.round(1000*Math.min(10,Math.max(.3,num($('autodelay').value)||.7)));auto.delayMax=Math.max(auto.delay,Math.round(1000*Math.min(10,num($('autodelaymax').value)||1.2)));auto.max=Math.round(Math.min(5000,Math.max(1,num($('automax').value)||300)));auto.count=0;
  saveAutoSettings();
@@ -1781,13 +1814,65 @@ $('addowned').onclick=()=>{
  const kind=$('newkind').value,a=Inv.normalizeItem({kind,name:kind==='mount'?'Ny mount':'Nytt pet',d:1,h:8,stats:{},level:1},kind);
  record();data.pool.push(a);logChange('add','La til '+a.name+' manuelt');invView();invEdit(a.id)};
 // Optimisation profile
+const powerTxt=p=>{const u=[[1e15,'q'],[1e12,'t'],[1e9,'b'],[1e6,'m'],[1e3,'k']].find(([v])=>p>=v);return u?fmt(p/u[0],1)+u[1]:fmt(p)};
+// What to level first among the equipped pets (gain per pet XP) and the mount (gain per level), meta-mixed with
+// the Meta profile. Shows the first pick and how the next 10 levels are best spread.
+function upgradeView(){
+ let p;try{p=E.upgradePlan(data.gear,withMeta(data.opt),{steps:10})}catch(e){console.error(e);return}
+ const L=GD.STAT_LABELS,C=GD.STAT_CAPS;
+ // Same pet twice or three times: name each by its strongest substats (relative to max roll) so you can find it in the game.
+ const tag=i=>{const it=data.gear[i]||{},same=[9,10,11].filter(j=>j!==i&&data.gear[j]&&data.gear[j].name===it.name).length;
+  if(!same)return '';const st=Object.entries(it.stats||{}).filter(([k,v])=>v>0&&C[k]).sort((x,y)=>y[1]/C[y[0]]-x[1]/C[x[0]]).slice(0,2);
+  return st.length?' ('+st.map(([k,v])=>esc(L[k]||k)+' '+fmt(v)+' %').join(', ')+')':''};
+ const nm=i=>esc((data.gear[i]||{}).name||'?')+tag(i);
+ const spread=steps=>{const by={};for(const s of steps){by[s.slot]=by[s.slot]||{slot:s.slot,from:s.from,to:s.to};by[s.slot].to=s.to}
+  return Object.values(by).map(x=>nm(x.slot)+' Lv '+x.from+' → '+x.to).join(' · ')};
+ const row=(i,label)=>{const it=data.gear[i],r=p.now[i];return it&&r?'<div class="minirow"><span>'+nm(i)+' '+lvTxt(it)+'</span><b class="'+sign(r.gain)+'">'+pct(r.gain)+' per level'+(label?' · '+label(r):'')+'</b></div>':''};
+ const first=p.pet[0]&&p.pet[0].slot,pets=[9,10,11].filter(i=>p.now[i]).sort((a,b)=>(b===first)-(a===first)||p.now[b].perCost-p.now[a].perCost);
+ let head='';
+ if(p.pet[0]){
+  if(p.tie.length){const k=p.now[first].keep;
+   head='<p>'+(p.tie.length+1)+' av petsene gir like mye per level'+([first,...p.tie].every(i=>data.gear[i].name===data.gear[first].name)?' (samme pet på samme level: et level gir bare mer Damage og Health, substatsene blir ikke bedre)':'')+
+    '. Start med den laget trenger mest: <b>'+nm(first)+'</b>'+(k>0?'. Uten den faller samlet score med '+fmt(k*100)+' %, mer enn for de andre':'')+
+    '. Det er også den du sist ville byttet ut. XP-en går ikke tapt: slår du den inn i en ny pet senere, følger XP-en med.</p>'}
+  else head='<p><b>'+nm(first)+'</b> gir mest per XP akkurat nå.</p>';
+  head+='<p>Beste fordeling av de neste '+p.pet.length+' levelene: '+spread(p.pet)+'.</p>'}
+ const guess=pets.some(i=>data.gear[i].levelInferred)?' * = level gjettet ut fra tallene på kortet; rett det i Utstyrt-fanen hvis det er feil.':'';
+ $('petupgrade').innerHTML=pets.length?'<h3>Oppgrader først</h3>'+head+pets.map(i=>row(i,r=>unit(r.cost)+' XP')).join('')+'<p class="small">Gevinst i samlet score'+(metaOn()?' (blandet med meta-bygget)':'')+' for ett level til, og XP til neste level. Pets får XP bare ved å slå sammen pets og egg. Vekst ×1,01 per level; XP-tabellen er fra forgemaster.pro. Rarity teller mer enn level: en ny pet av høyere rarity slår som regel en maks-levlet pet av rariteten under.'+guess+'</p>':'';
+ $('mountupgrade').innerHTML=p.now[8]?'<h3>Oppgradering</h3>'+row(8,r=>unit(r.cost)+' XP')+'<p class="small">Mounts får XP bare ved å slå sammen andre mounts. Vekst ×1,006 per level, mens XP-prisen stiger 3,3 % per level, så hvert level gir stadig mindre per XP. Over level 85–90 lønner det seg lite. Bruk mountet med høyest rarity og slå resten inn i det.</p>':''
+}
+// Fairy: the one you have on goes into every evaluation (o.fairy); the advice compares the three at your level.
+function fairyView(){
+ const f=data.opt.fairy||{};$('fairy').value=f.name||'';$('fairylevel').value=f.level||1;$('fairylevel').disabled=!f.name;
+ const lv=f.level||20,rows=['Tira','Lora','Mira'].map(n=>({n,r:E.fairyGain?E.fairyGain(data.gear,{...data.opt,fairy:f.name?f:null},n,f.name?lv:20):null}));
+ const best=rows.filter(x=>x.r).sort((a,b)=>b.r.total-a.r.total)[0],top=metaNow(),topF=(GD.META_SNAPSHOT.players.find(p=>p.s===top.players[0])||{}).f;
+ $('fairyadvice').innerHTML=rows.map(x=>'<div class="minirow"><span>'+x.n+' · '+esc(GD.FAIRIES[x.n].text)+(x.r&&x.r.bonus?' (+'+fmt(x.r.bonus)+' %)':'')+'</span><b class="'+(x.r?sign(x.r.total):'')+'">'+(x.r?pct(x.r.total):'–')+'</b></div>').join('')+
+  '<p class="small">Endring i samlet score mot '+(f.name?f.name+' Lv '+(f.level||1):'ingen fairy')+', på '+(f.name?'samme level':'Lv 20')+'. '+(best&&best.r.total>.001?'Best for deg: <b>'+best.n+'</b>. ':'')+(topF?'#1-spilleren bruker '+esc(topF[0])+' Lv '+topF[1]+'. ':'')+'Mira gir bare mindre skade fra fiendens crit og regnes ikke med.</p>'
+}
+$('fairy').onchange=()=>{record();const n=$('fairy').value;data.opt.fairy=n?{name:n,level:Math.max(1,Math.min(20,+$('fairylevel').value||1))}:null;logChange('settings','Fairy: '+(n||'ingen'));save();fairyView();recompute()};
+$('fairylevel').onchange=()=>{if(!data.opt.fairy)return;record();data.opt.fairy={...data.opt.fairy,level:Math.max(1,Math.min(20,+$('fairylevel').value||1))};save();fairyView();recompute()};
+function metaView(){
+ const m=metaNow(),L=GD.STAT_LABELS,top=Object.entries(m.target).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(L[k]||k)+' '+fmt(v)+' %').join(' · ');
+ $('metainfo').innerHTML='<b>Mål: #1-spilleren ('+(data.opt.kind==='ra'?'ranged':'melee')+(m.players.length?', server '+m.players[0]+', forge level '+(m.fl??'?')+', Power '+powerTxt(m.power[0]):'')+'):</b> '+top+(m.fairy?'<br><span class="small">#1 bruker fairyen '+esc(m.fairy.name)+' Lv '+m.fairy.level+(m.fairy.name==='Tira'?'. Skaden Tira gir, er trukket fra målet.':'.')+'</span>':'')+'<br><span class="small">Kilde: forgemaster.pro, #1 på hver server · '+esc(m.date)+(data.meta?'':' (innebygd)')+' · '+(metaOn()?'i bruk':'velg profilen «Meta (topspillere)» øverst for å bruke den')+'</span>';
+ $('metamix').value=data.opt.metaMix??75;txt('metamixout',(data.opt.metaMix??75)+' %')
+}
+async function refreshMeta(quiet){
+ if(!auto.token){if(!quiet)txt('metastate','Lim inn nøkkelen fra hjelperen først (Klikk-hjelper).');return}
+ try{txt('metastate','Henter fra forgemaster.pro …');const r=await helper('/meta');
+  if(!r.ok||!r.players||!r.players.length)throw new Error(r.error||'ingen data');
+  data.meta={source:r.source,date:r.date,players:r.players,fetched:Date.now()};save();metaCacheKey=null;metaView();recompute();
+  txt('metastate','Oppdatert: '+r.players.length+' bygg fra '+r.date+'.')}
+ catch(e){txt('metastate',(quiet?'':'')+'Kunne ikke hente ny meta ('+(e.message||e)+'). Bruker '+(data.meta?'sist hentede':'den innebygde')+' listen. Krever at hjelperen er startet på nytt etter oppdateringen.')}
+}
 function syncProfile(){$('profile').value=data.opt.profile||'balanced';$('customAttack').value=data.opt.customAttack??60;$('customWrap').hidden=data.opt.profile!=='custom';txt('customOut',(data.opt.customAttack??60)+' % skade')}
-$('profile').onchange=()=>{record();data.opt.profile=$('profile').value;logChange('settings','Profil: '+E.PROFILES[data.opt.profile].label);syncProfile();recompute()};
+$('profile').onchange=()=>{record();data.opt.profile=$('profile').value;logChange('settings','Profil: '+E.PROFILES[data.opt.profile].label);syncProfile();metaView();recompute()};
+$('metamix').oninput=()=>{data.opt.metaMix=Math.max(0,Math.min(100,+$('metamix').value||0));txt('metamixout',data.opt.metaMix+' %');save();recompute()};
+$('metanow').onclick=()=>refreshMeta(false);
 $('customAttack').oninput=()=>txt('customOut',$('customAttack').value+' % skade');
 $('customAttack').onchange=()=>{data.opt.customAttack=+$('customAttack').value;recompute()};
 window.addEventListener('pagehide',stop);
 if(window.speechSynthesis)speechSynthesis.getVoices();
-syncProfile();profile();renderPage();clearPair('Velg spillvinduet og vis et kort: forge-sammenligning, pet eller mount.');
+syncProfile();metaView();fairyView();profile();renderPage();clearPair('Velg spillvinduet og vis et kort: forge-sammenligning, pet eller mount.');
 // Read-only Chrome mini view. It mirrors the current advice and never activates the game.
 function miniState(){
  let title='Venter',hint=$('state').textContent,detail='';
